@@ -24,7 +24,7 @@ move shows while filtered to a collection | adds to the picked one, removes from
 
 tags
 tag on the selection | space separated | -tag removes | own tags, never sent to instagram
-tampermonkey menu tag store | couchdb database url with user:password | tags kept as docs `ig:<code>` {tags} | loaded on panel open
+tampermonkey menu tag store | couchdb database url, no login, the db open to the tailnet only | tags kept as docs `ig:<code>` {tags} | loaded on panel open
 no tag store = tampermonkey storage `hoard.tags`
 mark installed = named collections and own tags sent to it as post tags | removals follow | `hoard.marked` holds what it took
 

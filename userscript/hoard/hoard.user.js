@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.30
+// @version      1.31
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -873,19 +873,18 @@ function main() {
 
     const saveSelected = () => sync(lib.items.filter(it => sel.has(it.code)));
 
-    // Own tags by post code. With a tag store set (tampermonkey menu), a couchdb database url with
-    // user:password in it, each lives there as {_id: 'ig:<code>', tags}, the docs the hoard app
+    // Own tags by post code. With a tag store set (tampermonkey menu), a couchdb database url, open to
+    // anonymous read/write and reached only over the tailnet, each lives there as {_id: 'ig:<code>', tags}, the docs the hoard app
     // reads; else in tampermonkey storage `hoard.tags`.
     const TAGS_KEY = 'hoard.tags', STORE_KEY = 'hoard.store';
     let tags = GM_getValue(TAGS_KEY, {});
     const docs = {};  // couch docs by code, held for their _rev
     function couch(method, path, body) {
         const u = new URL(GM_getValue(STORE_KEY, ''));
-        const auth = 'Basic ' + btoa(decodeURIComponent(u.username) + ':' + decodeURIComponent(u.password));
-        u.username = u.password = '';
+        u.username = u.password = '';   // the db takes no login; a stored user:password is dropped
         return new Promise((ok, fail) => GM_xmlhttpRequest({
             method, url: u.href.replace(/\/?$/, '/') + path, timeout: 30000,
-            headers: { Authorization: auth, 'Content-Type': 'application/json' }, data: body && JSON.stringify(body),
+            headers: { 'Content-Type': 'application/json' }, data: body && JSON.stringify(body),
             onload: r => r.status < 300 ? ok(JSON.parse(r.responseText)) : fail(new Error(`tag store ${r.status}`)),
             onerror: () => fail(new Error('tag store unreachable')), ontimeout: () => fail(new Error('tag store timed out')),
         }));
@@ -1048,7 +1047,7 @@ function main() {
     GM_registerMenuCommand('open hoard', open);
     GM_registerMenuCommand('sync to disk', () => run(sync));
     GM_registerMenuCommand('tag store', () => {
-        const url = prompt('couchdb database url for tags, https://user:password@host/db/ · empty keeps them in tampermonkey', GM_getValue(STORE_KEY, ''));
+        const url = prompt('couchdb database url for tags, no login · empty keeps them in tampermonkey', GM_getValue(STORE_KEY, ''));
         if (url === null) return;
         GM_setValue(STORE_KEY, url.trim());
         open();
