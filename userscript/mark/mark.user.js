@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.13
+// @version      2.14
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -264,7 +264,7 @@ function bridge() {
     });
 }
 
-// Couch mirror. With a couchdb database url (user:password in it) set from the menu, instagram posts and
+// Couch mirror. With a couchdb database url set from the menu, no login, tailnet only, instagram posts and
 // youtube videos are written to the hoard reference db as {_id: 'ig:<code>' | 'yt:<id>', mark: [tags]}.
 // mark owns only the `mark` field; `tags` belongs to hoard and its web app, which show the union.
 // mark.mirrored {doc id: tags} is what the db last took, so each save sends only the changed docs.
@@ -285,11 +285,10 @@ function mirrorDiff(data, sent) {
 }
 function couch(method, path, body) {
     const u = new URL(GM_getValue(COUCH, ''));
-    const auth = 'Basic ' + btoa(decodeURIComponent(u.username) + ':' + decodeURIComponent(u.password));
-    u.username = u.password = '';
+    u.username = u.password = '';   // the db takes no login; a stored user:password is dropped
     return new Promise((ok, fail) => GM_xmlhttpRequest({
         method, url: u.href.replace(/\/?$/, '/') + path, timeout: 30000,
-        headers: { Authorization: auth, 'Content-Type': 'application/json' }, data: body && JSON.stringify(body),
+        headers: { 'Content-Type': 'application/json' }, data: body && JSON.stringify(body),
         onload: r => r.status < 300 ? ok(JSON.parse(r.responseText)) : fail(new Error(`couch ${r.status}`)),
         onerror: () => fail(new Error('couch unreachable')), ontimeout: () => fail(new Error('couch timed out')),
     }));
@@ -309,9 +308,9 @@ async function mirror() {
 let mirrorT;
 const mirrorSoon = () => { if (typeof GM_xmlhttpRequest === 'undefined') return; clearTimeout(mirrorT); mirrorT = setTimeout(() => mirror().catch(e => console.warn('mark mirror', e.message)), 2000); };
 function setCouch() {
-    const url = prompt('couchdb database url, user:password in it · empty turns the mirror off', GM_getValue(COUCH, ''));
+    const url = prompt('couchdb database url, no login · empty turns the mirror off', GM_getValue(COUCH, ''));
     if (url === null) return;
-    if (url && !/^https?:\/\/[^/]+:[^@/]+@/.test(url)) return alert('needs http(s)://user:password@host/db');
+    if (url && !/^https?:\/\//.test(url)) return alert('needs http(s)://host/db/');
     GM_setValue(COUCH, url.trim());
     GM_setValue(MIRRORED, {});
     if (url) mirror().then(bad => alert(bad ? `${bad} docs failed, saved again on the next edit` : 'mirrored')).catch(e => alert(e.message));

@@ -53,7 +53,7 @@ meta.colors tag to hue | meta.effects tag to effect | meta.note per entry
 entries kept while they carry a tag or a note | open tabs sync on save
 
 couch mirror
-tampermonkey menu `mark couch` | couchdb database url with user:password in it | empty turns it off
+tampermonkey menu `mark couch` | couchdb database url, no login, the db open to the tailnet only | empty turns it off
 instagram posts as ig:<code> | youtube videos as yt:<id> | field `mark` only, `tags` left to hoard
 sent 2 s after a save | only changed docs | failed ones retried on the next save
 
