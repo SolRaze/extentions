@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.26
+// @version      1.27
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -55,9 +55,15 @@ function parseChpl(bytes) {
 }
 
 // Chapters to skip as [start, end) ranges; the last chapter runs to the file's end.
-// A file without chapters takes its episode's spans from SKIPS; an episode missing there skips nothing.
+// A file without chapters takes its episode's spans from SKIPS. An episode missing there gets a manual
+// zone over the first INTRO seconds: the skip intro button only, never auto skipped, never shaded.
+const INTRO = 110;
 function skipRanges(chapters, duration, spans = []) {
-    if (!chapters.length) return duration ? spans.map(([start, end = duration]) => ({ title: 'skip', start, end: Math.min(end, duration) })) : [];
+    if (!chapters.length) {
+        if (!duration) return [];
+        if (!spans.length) return [{ title: 'intro', start: 0, end: Math.min(INTRO, duration), manual: true }];
+        return spans.map(([start, end = duration]) => ({ title: 'skip', start, end: Math.min(end, duration) }));
+    }
     return chapters
         .map((c, i) => ({ title: c.title, start: c.start, end: i + 1 < chapters.length ? chapters[i + 1].start : duration }))
         .filter((c) => SKIP.test(c.title.trim()));
@@ -514,7 +520,7 @@ function onepace(arcs) {
         if (t > d * 0.9) finish();
         else if (Math.abs(t - (pos[key] || 0)) >= 5) { pos[key] = Math.floor(t); set('pos', pos); }
         if (!opt.skip) return;
-        const z = (ranges || []).find((x) => t >= x.start && t < x.end && !done.has(x));
+        const z = (ranges || []).find((x) => t >= x.start && t < x.end && !done.has(x) && !x.manual);
         if (!z) return;
         done.add(z);
         if (z.end >= d - 1) { finish(); if (opt.auto) play(cur + 1); }
@@ -596,7 +602,7 @@ function onepace(arcs) {
         const ss = String(n % 60).padStart(2, '0');
         return n >= 3600 ? `${Math.floor(n / 3600)}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
     };
-    // Shown over intro time the auto skip did not take: skip off, or a zone replayed.
+    // Shown over intro time the auto skip did not take: skip off, a zone replayed, or a manual zone.
     const zoneAt = () => {
         const t = video.currentTime;
         return (ranges || []).find((x) => t >= x.start && t < x.end && x.end < video.duration - 1);
@@ -618,7 +624,7 @@ function onepace(arcs) {
         if (!d || cur < 0) return;
         const at = (cls, a, b) => ticks.append(el('div', { className: cls, style: `left:${(a / d) * 100}%` + (b == null ? '' : `;width:${((b - a) / d) * 100}%`) }));
         for (const c of chapters) if (c.start > 0) at('tick', c.start);
-        for (const z of ranges || []) at('zone', z.start, z.end);
+        for (const z of ranges || []) if (!z.manual) at('zone', z.start, z.end);
     }
     // A seek on the bar into a skip zone plays it: the zone counts as taken for this file.
     const seekAt = (t) => {

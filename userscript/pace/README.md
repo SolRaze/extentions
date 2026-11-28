@@ -10,7 +10,7 @@ player | streams the episode's pixeldrain file from a pixeldrain.net/pace frame 
 status | spinner after 0.4 s of buffering | an error or 8 s stall reloads at the position, three tries | then a message and retry
 controls | own seek bar, play, time, mute, pip, fullscreen | under the video, overlaid only in fullscreen, hide there after 1.5 s idle | click plays, double-click fullscreen
 seek bar | shaded skip zones | white ticks chapter starts | a click or drag into a zone plays it | focus it with tab, arrows move 5 s
-skip intro | button over the video when auto skip did not take it, zone with skip off or replayed | fades with idle
+skip intro | button over the video when auto skip did not take it, zone with skip off or replayed, or the first 110 s of an episode with no skip data | fades with idle
 resume | each episode reopens where it stopped | dropped once watched
 info | episode number and title | description
 gestures | wheel over left 30% brightness | right 30% volume to 200% | readout over the video
@@ -20,7 +20,7 @@ update | settings button | checks greasyfork meta | installs through tampermonke
 variant | english subtitles, dub, dub with closed captions | alternate cuts toggle picks extended or g-8 cut where one exists
 resolution | 1080p, 720p, 480p | nearest carried one when missing
 skip | opening, ending, credits, preview chapters | once per file | seek back replays
-skip | no chapters: the episode's spans in `skips.json`, from One Pace's subtitle chapter marks | none listed, nothing skipped | waits for the chapter read
+skip | no chapters: the episode's spans in `skips.json`, from One Pace's subtitle chapter marks | none listed, skip intro button only | waits for the chapter read
 autonext | on skipped last chapter or end | toggle
 watched | past 90% or finished | first unwatched opens, or the last played
 narrow | under 800 px the list overlays and starts closed | picking an episode closes it
@@ -37,7 +37,7 @@ suffix range `bytes=-N` triggers a cors preflight pixeldrain fails | explicit st
 about 1 in 4 files carry chapters | every "Opening" chapter runs 110 s | few carry an ending
 volume past 100% routes through web audio | needs the video loaded with crossorigin, pixeldrain sends cors *
 subtitle repo one-pace/one-pace-public-subtitles marks chapters as `chptr` comments | timed to the video, so every variant and resolution | english first, then any language, then Release/Final Subs
-no marks in any subtitle, nothing skipped | thriller bark to whole cake island, long ring long land, post-enies lobby
+no marks in any subtitle, skip intro button only | thriller bark to whole cake island, long ring long land, post-enies lobby
 skips.json | `python3 skips.py` rewrites it and the SKIPS line in pace.user.js | rerun after new releases
 
 selftest node selftest.js

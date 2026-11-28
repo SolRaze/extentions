@@ -30,8 +30,8 @@ assert.deepStrictEqual(parseChpl(new Uint8Array(64)), []);
 // no chapters: the episode's spans, an open end runs to the file's end, kept inside the file
 assert.deepStrictEqual(skipRanges([], 1200, [[57.6, 167.8], [1150]]), [{ title: 'skip', start: 57.6, end: 167.8 }, { title: 'skip', start: 1150, end: 1200 }]);
 assert.deepStrictEqual(skipRanges([], 100, [[0, 110]]), [{ title: 'skip', start: 0, end: 100 }]);
-// no chapters, no spans, or no duration yet: nothing to skip
-assert.deepStrictEqual(skipRanges([], 1200), []);
+// no chapters, no spans: a manual intro zone; no duration yet: nothing
+assert.deepStrictEqual(skipRanges([], 1200), [{ title: 'intro', start: 0, end: 110, manual: true }]);
 assert.deepStrictEqual(skipRanges([], NaN, [[0, 110]]), []);
 // chapters win over spans
 assert.deepStrictEqual(skipRanges([{ start: 0, title: 'Opening' }, { start: 110, title: 'Episode' }], 1200, [[5, 9]]), [{ title: 'Opening', start: 0, end: 110 }]);
