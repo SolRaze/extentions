@@ -59,6 +59,7 @@ assert.strictEqual(modelUrl('javascript:void(0)'), null);
 assert.strictEqual(greyCss('rgb(255, 0, 0)'), 'rgb(54, 54, 54)');
 assert.strictEqual(greyCss('rgba(0, 174, 66, 0.5)'), 'rgba(129, 129, 129, 0.5)');
 assert.strictEqual(greyCss('rgb(0 174 66 / 50%)'), 'rgba(129, 129, 129, 50%)');
+assert.strictEqual(greyCss('rgb(68.1036798281%, 46.6693526726%, 97.4482943862%)'), 'rgb(140, 140, 140)', 'percent channels');
 assert.strictEqual(greyCss('#f00'), '#363636');
 assert.strictEqual(greyCss('#00ae4280'), '#81818180');
 assert.strictEqual(greyCss('hsl(120, 50%, 40%)'), 'hsl(120, 0%, 40%)');

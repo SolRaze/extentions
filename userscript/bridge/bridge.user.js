@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         bridge
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/bridge
-// @version      1.4
+// @version      1.5
 // @description  open in orca, tidy makerworld and thingiverse, dark thingiverse, monotone model sites
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -94,13 +94,13 @@ const deepLink = (url) => `${SCHEME}://open?file=${encodeURIComponent(url)}`;
 
 // Replaces every colour in a CSS value with the grey of equal luminance, alpha kept. url() is
 // matched so a #fragment inside one is left alone. Grey maps to itself, so a rerun changes nothing.
-const COLOR_RE = /url\([^)]*\)|#[0-9a-f]{3,8}\b|rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)|(hsla?\(\s*[^\s,]+[\s,]+)[\d.]+%?|(oklch\(\s*[\d.]+%?\s+)[\d.]+/gi;
+const COLOR_RE = /url\([^)]*\)|#[0-9a-f]{3,8}\b|rgba?\(\s*([\d.]+%?)[\s,]+([\d.]+%?)[\s,]+([\d.]+%?)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)|(hsla?\(\s*[^\s,]+[\s,]+)[\d.]+%?|(oklch\(\s*[\d.]+%?\s+)[\d.]+/gi;
 const luma = (r, g, b) => Math.round(0.2126 * r + 0.7152 * g + 0.0722 * b);
 const greyCss = (value) => value.replace(COLOR_RE, (match, r, g, b, alpha, hsl, oklch) => {
     if (hsl) return `${hsl}0%`;
     if (oklch) return `${oklch}0`;
     if (r !== undefined) {
-        const y = luma(+r, +g, +b);
+        const y = luma(...[r, g, b].map((c) => (c.endsWith('%') ? parseFloat(c) * 2.55 : +c)));
         return alpha === undefined ? `rgb(${y}, ${y}, ${y})` : `rgba(${y}, ${y}, ${y}, ${alpha})`;
     }
     if (match[0] !== '#' || ![3, 4, 6, 8].includes(match.length - 1)) return match;
