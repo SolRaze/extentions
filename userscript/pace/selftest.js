@@ -27,10 +27,14 @@ assert.deepStrictEqual(skipRanges([{ start: 0, title: 'Openers' }], 10), []);
 // no chpl box, no chapters
 assert.deepStrictEqual(parseChpl(new Uint8Array(64)), []);
 
-// no chapters: the fixed opening from the start, kept inside the file, nothing before the duration is known
-assert.deepStrictEqual(skipRanges([], 1200), [{ title: 'Opening', start: 0, end: 110 }]);
-assert.deepStrictEqual(skipRanges([], 60), [{ title: 'Opening', start: 0, end: 60 }]);
-assert.deepStrictEqual(skipRanges([], NaN), []);
+// no chapters: the episode's spans, an open end runs to the file's end, kept inside the file
+assert.deepStrictEqual(skipRanges([], 1200, [[57.6, 167.8], [1150]]), [{ title: 'skip', start: 57.6, end: 167.8 }, { title: 'skip', start: 1150, end: 1200 }]);
+assert.deepStrictEqual(skipRanges([], 100, [[0, 110]]), [{ title: 'skip', start: 0, end: 100 }]);
+// no chapters, no spans, or no duration yet: nothing to skip
+assert.deepStrictEqual(skipRanges([], 1200), []);
+assert.deepStrictEqual(skipRanges([], NaN, [[0, 110]]), []);
+// chapters win over spans
+assert.deepStrictEqual(skipRanges([{ start: 0, title: 'Opening' }, { start: 110, title: 'Episode' }], 1200, [[5, 9]]), [{ title: 'Opening', start: 0, end: 110 }]);
 // chapters without an opening skip nothing
 assert.deepStrictEqual(skipRanges([{ start: 0, title: 'Part A' }, { start: 90, title: 'Part B' }], 1200), []);
 

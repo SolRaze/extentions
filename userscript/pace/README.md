@@ -1,7 +1,6 @@
 pace
 
 one pace player userscript | onepace.net watch page as one list and player | intro, outro skip | autonext | watched marks
-pixeldrain list player | side bars hidden | opening skip
 
 onepace.net/en/watch
 page hidden behind the player | tab title one piece, held against the router | settings show the page | pace pill on the page brings the player back, none in the player
@@ -21,17 +20,12 @@ update | settings button | checks greasyfork meta | installs through tampermonke
 variant | english subtitles, dub, dub with closed captions | alternate cuts toggle picks extended or g-8 cut where one exists
 resolution | 1080p, 720p, 480p | nearest carried one when missing
 skip | opening, ending, credits, preview chapters | once per file | seek back replays
-skip | no chapters: first 110 s, the fixed One Pace opening | waits for the chapter read
+skip | no chapters: the episode's spans in `skips.json`, from One Pace's subtitle chapter marks | none listed, nothing skipped | waits for the chapter read
 autonext | on skipped last chapter or end | toggle
 watched | past 90% or finished | first unwatched opens, or the last played
-export, import | settings | watched, resume as pace.json | import merges
 narrow | under 800 px the list overlays and starts closed | picking an episode closes it
 keys | , back 10s | . forward 10s | n next | p previous | k or space play | f fullscreen | m mute
 all choices kept in tampermonkey storage
-
-pixeldrain.net/l/ | /u/
-toolbar, share bar, banner hidden | player full width | small episode strip
-chapter skip as above | play on every new file | pixeldrain advances on end itself
 
 gotchas
 free files 403 `hotlink_detected` on any request marked `Sec-Fetch-Site: cross-site` | player lives on pixeldrain.net, framed by onepace, arcs passed by postMessage
@@ -42,6 +36,8 @@ chapters from the mp4 `chpl` box | last 16 KB of the file | info call for the si
 suffix range `bytes=-N` triggers a cors preflight pixeldrain fails | explicit start-end range only
 about 1 in 4 files carry chapters | every "Opening" chapter runs 110 s | few carry an ending
 volume past 100% routes through web audio | needs the video loaded with crossorigin, pixeldrain sends cors *
-pixeldrain next is the player's skip_next button | a redesign renames it, autoplay still native
+subtitle repo one-pace/one-pace-public-subtitles marks chapters as `chptr` comments | timed to the video, so every variant and resolution | english first, then any language, then Release/Final Subs
+no marks in any subtitle, nothing skipped | thriller bark to whole cake island, long ring long land, post-enies lobby
+skips.json | `python3 skips.py` rewrites it and the SKIPS line in pace.user.js | rerun after new releases
 
 selftest node selftest.js
