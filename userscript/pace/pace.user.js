@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.22
+// @version      1.23
 // @description  one pace player: every arc and episode in one list on onepace.net, intro and outro skip, autonext, watched marks; a cleaner pixeldrain list player
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -496,7 +496,7 @@ function onepace(arcs) {
             clearBtn),
         note,
         el('div', { className: 'row' }, exportBtn, button('import', () => file.click()), file),
-        el('div', { className: 'row' }, updateBtn, button('show onepace page', page)),
+        el('div', { className: 'row' }, updateBtn, button('show onepace page', () => page())),
         status);
     const next = button('', () => play(cur + 1));
     next.className = 'next';
