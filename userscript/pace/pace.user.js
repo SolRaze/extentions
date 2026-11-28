@@ -119,29 +119,14 @@ async function loadChapters(id) {
 }
 
 // pixeldrain serves free files only to its own pages: a request marked cross-site gets 403
-// hotlink_detected, so the player runs in a pixeldrain.net frame. Free transfer is capped per IP a day;
-// past the cap files come from a cdnN.pixeldrain.eu.cc mirror, the first node that answers a
-// cross-site range request, since most forward the header and get the same 403.
+// hotlink_detected, so the player runs in a pixeldrain.net frame. Its mirrors forward that header
+// and fail the same way, so past the daily per-IP transfer cap only downloads move to a mirror:
+// a tab opened by the extension is not cross-site.
 const ONEPACE = 'https://onepace.net';
 const PLAYER = 'https://pixeldrain.net/pace';
-const MIRRORS = Array.from({ length: 50 }, (_, i) => `https://cdn${i + 1}.pixeldrain.eu.cc`);
-let mirror;
-async function fileUrl(id) {
-    const own = `https://pixeldrain.net/api/file/${id}`;
-    try {
-        const q = await (await fetch('https://pixeldrain.net/api/misc/rate_limits')).json();
-        if (q.transfer_limit_used < q.transfer_limit) return own;
-        const ok = async (m) => {
-            const r = await fetch(`${m}/api/file/${id}`, { headers: { Range: 'bytes=0-0' } });
-            if (r.status !== 206) throw new Error(r.status);
-            return m;
-        };
-        mirror = await (mirror ? ok(mirror) : Promise.reject()).catch(() => Promise.any(MIRRORS.map(ok)));
-        return `${mirror}/api/file/${id}`;
-    } catch (_) {
-        return own;
-    }
-}
+const MIRROR = 'https://cdn.pixeldrain.eu.cc/';
+const overCap = () => fetch('https://pixeldrain.net/api/misc/rate_limits').then((r) => r.json())
+    .then((q) => q.transfer_limit_used >= q.transfer_limit, () => false);
 
 // Arcs and episodes from the watch page, in page order. Each episode block is the parent of a
 // ul[aria-label="Watch and download options"] holding /u/ links; arc blocks hold /l/ links and
@@ -357,6 +342,12 @@ function onepace(arcs) {
     const video = el('video', { playsInline: true, crossOrigin: 'anonymous' });
     const ov = el('div', { className: 'ov', hidden: true });
     const dl = el('a', { className: 'dl', textContent: '↓ download', title: 'download this file' });
+    let over = false; // daily transfer cap spent: downloads open on the mirror
+    dl.onclick = (e) => {
+        if (!over) return;
+        e.preventDefault();
+        GM_openInTab(MIRROR + dl.dataset.id, { active: true });
+    };
     const title = el('div', { className: 'title' });
     const desc = el('div', { className: 'desc' });
     const note = el('span', { className: 'note' });
@@ -612,10 +603,10 @@ function onepace(arcs) {
         ranges = [];
         chapters = [];
         done = new Set();
-        const src = await fileUrl(s.id);
-        if (cur !== i) return;
-        dl.href = `${src}?download`;
-        video.src = src;
+        dl.href = `https://pixeldrain.net/api/file/${s.id}?download`;
+        dl.dataset.id = s.id;
+        overCap().then((o) => { over = o; });
+        video.src = `https://pixeldrain.net/api/file/${s.id}`;
         video.currentTime = at;
         if (go) video.play().catch(() => {});
         paint();
