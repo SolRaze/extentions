@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.25
+// @version      1.26
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -478,6 +478,7 @@ function onepace(arcs) {
         next.hidden = !up;
         if (up) next.textContent = `next: ${up.arc === ep.arc ? '' : arcs.find((a) => a.slug === up.arc).title + ' '}${up.num} · ${up.title}`;
         fail.hidden = true;
+        tries = 0;
         desc.textContent = `${ep.desc}  [${s.label} · ${s.res}]`;
         ranges = null;
         chapters = [];
@@ -567,7 +568,27 @@ function onepace(arcs) {
     volText();
     for (const ev of ['waiting', 'seeking', 'loadstart']) video.addEventListener(ev, () => { spin.hidden = false; });
     for (const ev of ['playing', 'seeked', 'canplay', 'loadeddata', 'error', 'emptied']) video.addEventListener(ev, () => { spin.hidden = true; });
-    video.addEventListener('error', () => { if (cur >= 0) fail.hidden = false; });
+    // A stalled or failed stream reloads at its position: on error, or 8 s waiting while playing. Three tries, then the retry message.
+    let stall = 0, tries = 0;
+    const reload = () => {
+        const t = video.currentTime;
+        tries++;
+        video.load();
+        video.currentTime = t;
+        video.play().catch(() => {});
+    };
+    video.addEventListener('waiting', () => {
+        clearTimeout(stall);
+        stall = setTimeout(() => { if (!video.paused && video.readyState < 3 && tries < 3) reload(); }, 8000);
+    });
+    for (const ev of ['playing', 'pause', 'emptied']) video.addEventListener(ev, () => clearTimeout(stall));
+    video.addEventListener('playing', () => { tries = 0; });
+    video.addEventListener('error', () => {
+        clearTimeout(stall);
+        if (cur < 0) return;
+        if (tries < 3) setTimeout(reload, 1000 * (tries + 1));
+        else fail.hidden = false;
+    });
     video.addEventListener('loadeddata', () => { fail.hidden = true; });
     const fmt = (sec) => {
         const n = Math.floor(sec || 0);

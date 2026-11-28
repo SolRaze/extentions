@@ -7,7 +7,7 @@ page hidden behind the player | tab title one piece, held against the router | s
 header | ☰ far left hides the list | watched of all episodes | up next, click plays it | pace far right opens settings
 list | arcs only, watched count right of each arc | one arc open at a time | playing arc opens at the top, white bar | ✓ right of a watched episode, click or right-click toggles, hover shows it on the rest | rows are buttons, tab reaches them
 player | streams the episode's pixeldrain file from a pixeldrain.net/pace frame over the page | prev, -10s, +10s, next centred under it, tooltips name the episode | download far right, on the cdn.pixeldrain.eu.cc mirror once the daily cap is spent
-status | spinner after 0.4 s of buffering | a file that fails shows a message and retry
+status | spinner after 0.4 s of buffering | an error or 8 s stall reloads at the position, three tries | then a message and retry
 controls | own seek bar, play, time, mute, pip, fullscreen | under the video, overlaid only in fullscreen, hide there after 1.5 s idle | click plays, double-click fullscreen
 seek bar | shaded skip zones | white ticks chapter starts | a click or drag into a zone plays it | focus it with tab, arrows move 5 s
 skip intro | button over the video when auto skip did not take it, zone with skip off or replayed | fades with idle
