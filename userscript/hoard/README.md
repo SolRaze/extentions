@@ -11,7 +11,6 @@ unknown name = post waits, sync skips it | status shows the count | refresh from
 collection renamed on instagram = renamed in the archive | no redownload | tidy.py in the hoard repo moves the folder where the library is kept
 tampermonkey menu forget posts | paste post codes or urls | dropped from the archive | sync downloads them again
 tab title reads saved on every instagram page
-instagram page clutter is hidden by flush | per element switches there
 bar | refresh, select, apply, discard left | filters middle | sync to disk, log, update, ✕ right | status, then selection bar full width below | narrow window puts filters on their own row
 update button checks greasyfork | panel open checks once, label shows the new version | click opens tampermonkey's install page | reload instagram after
 in-tab library covers the rest of instagram | filter collection or #tag | type | user, caption or tag | sort saved | newest | oldest | user

@@ -151,8 +151,7 @@ console.log('playlists: ok');
 {
     const { SITES, siteOf, hideCss } = require('./flush.user.js');
     assert.strictEqual(siteOf('www.youtube.com'), 'youtube.com');
-    assert.strictEqual(siteOf('www.instagram.com'), 'instagram.com');
-    assert.strictEqual(siteOf('open.spotify.com'), 'open.spotify.com');
+    assert.strictEqual(siteOf('www.instagram.com'), null, 'youtube only');
     assert.strictEqual(siteOf('notyoutube.com'), null, 'a suffix that is not a subdomain');
     for (const [site, { groups }] of Object.entries(SITES)) {
         const keys = groups.map(([k]) => k);

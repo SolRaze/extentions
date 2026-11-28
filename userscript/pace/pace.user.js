@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.21
+// @version      1.22
 // @description  one pace player: every arc and episode in one list on onepace.net, intro and outro skip, autonext, watched marks; a cleaner pixeldrain list player
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -12,7 +12,7 @@
 // @match        https://pixeldrain.com/l/*
 // @match        https://pixeldrain.net/u/*
 // @match        https://pixeldrain.com/u/*
-// @noframes
+// @match        https://pixeldrain.net/pace
 // @run-at       document-start
 // @grant        GM_addStyle
 // @grant        GM_setValue
@@ -118,6 +118,31 @@ async function loadChapters(id) {
     }
 }
 
+// pixeldrain serves free files only to its own pages: a request marked cross-site gets 403
+// hotlink_detected, so the player runs in a pixeldrain.net frame. Free transfer is capped per IP a day;
+// past the cap files come from a cdnN.pixeldrain.eu.cc mirror, the first node that answers a
+// cross-site range request, since most forward the header and get the same 403.
+const ONEPACE = 'https://onepace.net';
+const PLAYER = 'https://pixeldrain.net/pace';
+const MIRRORS = Array.from({ length: 50 }, (_, i) => `https://cdn${i + 1}.pixeldrain.eu.cc`);
+let mirror;
+async function fileUrl(id) {
+    const own = `https://pixeldrain.net/api/file/${id}`;
+    try {
+        const q = await (await fetch('https://pixeldrain.net/api/misc/rate_limits')).json();
+        if (q.transfer_limit_used < q.transfer_limit) return own;
+        const ok = async (m) => {
+            const r = await fetch(`${m}/api/file/${id}`, { headers: { Range: 'bytes=0-0' } });
+            if (r.status !== 206) throw new Error(r.status);
+            return m;
+        };
+        mirror = await (mirror ? ok(mirror) : Promise.reject()).catch(() => Promise.any(MIRRORS.map(ok)));
+        return `${mirror}/api/file/${id}`;
+    } catch (_) {
+        return own;
+    }
+}
+
 // Arcs and episodes from the watch page, in page order. Each episode block is the parent of a
 // ul[aria-label="Watch and download options"] holding /u/ links; arc blocks hold /l/ links and
 // only mark where an arc starts. Links without a resolution label are All-in-One files.
@@ -197,8 +222,7 @@ function pixeldrain() {
 }
 
 // onepace.net watch page: the page hidden behind a list and player built from its own links.
-function onepace() {
-    const arcs = scrape(document);
+function onepace(arcs) {
     const eps = arcs.flatMap((a) => a.eps);
     if (!eps.length) return;
 
@@ -321,7 +345,6 @@ function onepace() {
             .settings { left: 8px; right: 8px; max-height: calc(100% - 56px); overflow: auto; }
             .settings .row { flex-wrap: wrap; }
         }
-        .pill { position: fixed; right: 0; top: calc(50% - 30px); z-index: 2147483646; border-right: 0; border-radius: 8px 0 0 8px; padding: 8px 3px; writing-mode: vertical-rl; }
     `;
     root.append(style);
 
@@ -482,7 +505,7 @@ function onepace() {
             clearBtn),
         note,
         el('div', { className: 'row' }, exportBtn, button('import', () => file.click()), file),
-        el('div', { className: 'row' }, updateBtn, button('show onepace page', () => show(false))),
+        el('div', { className: 'row' }, updateBtn, button('show onepace page', page)),
         status);
     const next = button('', () => play(cur + 1));
     next.className = 'next';
@@ -508,21 +531,12 @@ function onepace() {
     root.addEventListener('click', (e) => {
         if (!settings.hidden && !e.composedPath().some((n) => n === settings || n === gear)) settings.hidden = true;
     });
-    const pill = el('button', { className: 'pill', textContent: 'pace', onclick: () => show(true) });
-    root.append(app, pill);
-
-    // The page's router rewrites <title> after load, so the tab title is held while the player shows.
-    const TITLE = 'One Piece';
-    const pageTitle = document.title;
-    new MutationObserver(() => {
-        if (!app.hidden && document.title !== TITLE) document.title = TITLE;
-    }).observe(document.head, { childList: true, subtree: true, characterData: true });
-    const show = (on) => {
-        document.title = on ? TITLE : pageTitle;
-        app.hidden = !on;
-        pill.hidden = on;
-        document.documentElement.classList.toggle('pace-on', on);
-        if (!on) video.pause();
+    root.append(app);
+    document.documentElement.classList.add('pace-on');
+    // The onepace page frame holds the player; showing its page hides the frame.
+    const page = () => {
+        video.pause();
+        parent.postMessage('pace:page', ONEPACE);
     };
 
     let cur = -1;
@@ -586,7 +600,6 @@ function onepace() {
         list.scrollTop = h.box.offsetTop - h.head.offsetHeight;
         row.scrollIntoView({ block: 'nearest' });
         title.textContent = `${ep.num} · ${ep.title}`;
-        dl.href = `https://pixeldrain.net/api/file/${s.id}?download`;
         prevBtn.disabled = i === 0;
         nextBtn.disabled = i === eps.length - 1;
         if (eps[i + 1]) nextBtn.title = `${eps[i + 1].num} · ${eps[i + 1].title} (n)`;
@@ -599,7 +612,10 @@ function onepace() {
         ranges = [];
         chapters = [];
         done = new Set();
-        video.src = `https://pixeldrain.net/api/file/${s.id}`;
+        const src = await fileUrl(s.id);
+        if (cur !== i) return;
+        dl.href = `${src}?download`;
+        video.src = src;
         video.currentTime = at;
         if (go) video.play().catch(() => {});
         paint();
@@ -756,7 +772,7 @@ function onepace() {
 
     document.addEventListener('keydown', (e) => {
         const t = e.composedPath()[0];
-        if (app.hidden || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+        if (/^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
         if (e.key === ' ' && /^(BUTTON|A)$/.test(t.tagName)) return; // space presses the focused control
         if (e.key === ',') seek(-10);
         else if (e.key === '.') seek(10);
@@ -770,15 +786,60 @@ function onepace() {
 
     const last = eps.findIndex((e) => e.key === get('last', ''));
     const first = eps.findIndex((e) => !watched[e.key]);
-    show(true);
     play(last >= 0 ? last : Math.max(first, 0), 0, false);
 }
 
+// onepace.net watch page: the page hidden behind a full-window frame of the player, fed the scraped arcs.
+function frame() {
+    const arcs = scrape(document);
+    if (!arcs.length) return;
+    GM_addStyle(`
+        html.pace-on { overflow: hidden !important; }
+        html.pace-on body > :not(#pace) { display: none !important; }
+        #pace { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; z-index: 2147483646; background: #0b0d10; }
+        #pace-pill { position: fixed; right: 0; top: calc(50% - 30px); z-index: 2147483646; font: 500 14px/1.45 sans-serif; color: #d8dde3; background: #1a1f26; border: 1px solid #2a313a; border-right: 0; border-radius: 8px 0 0 8px; padding: 8px 3px; writing-mode: vertical-rl; cursor: pointer; }
+        #pace[hidden], #pace-pill[hidden] { display: none; }
+    `);
+    const player = Object.assign(document.createElement('iframe'), { id: 'pace', src: PLAYER, allow: 'autoplay; fullscreen; picture-in-picture' });
+    const pill = Object.assign(document.createElement('button'), { id: 'pace-pill', textContent: 'pace' });
+    document.body.append(player, pill);
+
+    // The page's router rewrites <title> after load, so the tab title is held while the player shows.
+    const TITLE = 'One Piece';
+    const pageTitle = document.title;
+    new MutationObserver(() => {
+        if (!player.hidden && document.title !== TITLE) document.title = TITLE;
+    }).observe(document.head, { childList: true, subtree: true, characterData: true });
+    const show = (on) => {
+        document.title = on ? TITLE : pageTitle;
+        player.hidden = !on;
+        pill.hidden = on;
+        document.documentElement.classList.toggle('pace-on', on);
+        if (on) player.focus();
+    };
+    pill.onclick = () => show(true);
+    addEventListener('message', (e) => {
+        if (e.origin !== new URL(PLAYER).origin || e.source !== player.contentWindow) return;
+        if (e.data === 'pace:ready') player.contentWindow.postMessage({ arcs }, e.origin);
+        else if (e.data === 'pace:page') show(false);
+    });
+    show(true);
+}
+
+// pixeldrain.net/pace inside the onepace frame: asks the parent for its arcs, then runs the player.
+function framed() {
+    let started = false;
+    addEventListener('message', (e) => {
+        if (started || e.origin !== ONEPACE || e.source !== parent || !Array.isArray(e.data?.arcs)) return;
+        started = true;
+        onepace(e.data.arcs);
+    });
+    parent.postMessage('pace:ready', ONEPACE);
+}
+
+const ready = (fn) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn());
 if (typeof GM_addStyle !== 'undefined') {
-    if (location.hostname === 'onepace.net') {
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', onepace);
-        else onepace();
-    } else {
-        pixeldrain();
-    }
+    if (location.hostname === 'onepace.net') ready(frame);
+    else if (location.pathname === '/pace') { if (parent !== window) ready(framed); }
+    else if (parent === window) pixeldrain();
 }
