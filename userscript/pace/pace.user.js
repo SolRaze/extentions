@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.23
-// @description  one pace player: every arc and episode in one list on onepace.net, intro and outro skip, autonext, watched marks; a cleaner pixeldrain list player
+// @version      1.24
+// @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks; a cleaner pixeldrain list player
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
 // @supportURL   https://github.com/SolRaze/extentions/issues
@@ -30,9 +30,9 @@ const SKIP = /^(opening|intro|op|ending|ed|outro|credits|preview|next episode)\b
 // Bytes read from the end of a file. One Pace muxes moov last with udta/chpl at its tail.
 const TAIL = 16384;
 const RES = ['1080p', '720p', '480p'];
-// One Pace openings run 92 to 151 s. With no intro known the skip button is a plain +GUESS jump, offered only for the first GUESS seconds.
-const GUESS = 90;
-const guessTo = (t, d, used) => (t < GUESS && !used ? Math.min(t + GUESS, d) : null);
+// One Pace opens every file with the same OPENING seconds: each "Opening" chapter runs 110 s, and
+// chapterless files share their first 110 s frame for frame.
+const OPENING = 110;
 
 // Nero chapter box: 'chpl', version, flags, 4 reserved (v1 only), u8 count,
 // then per chapter a u64 start in 100 ns units, u8 title length, utf-8 title.
@@ -58,22 +58,12 @@ function parseChpl(bytes) {
 }
 
 // Chapters to skip as [start, end) ranges; the last chapter runs to the file's end.
+// A file without chapters skips the opening from its start.
 function skipRanges(chapters, duration) {
+    if (!chapters.length) return duration ? [{ title: 'Opening', start: 0, end: Math.min(OPENING, duration) }] : [];
     return chapters
         .map((c, i) => ({ title: c.title, start: c.start, end: i + 1 < chapters.length ? chapters[i + 1].start : duration }))
         .filter((c) => SKIP.test(c.title.trim()));
-}
-
-// Skip zones of one file as { id, start, end }: its chapter ranges, else the marks m.
-// m.intro is the opening's length and m.from where it starts, 0 unless marked; m.outro counts back from the end.
-function zonesOf(ranges, m, duration) {
-    if (!duration) return [];
-    if (ranges.length) return ranges.map((r) => ({ id: r, start: r.start, end: r.end }));
-    const from = m.from || 0;
-    const out = [];
-    if (m.intro > 0 && from < duration) out.push({ id: 'intro', start: from, end: Math.min(from + m.intro, duration) });
-    if (m.outro > 0) out.push({ id: 'outro', start: Math.max(duration - m.outro, 0), end: duration });
-    return out;
 }
 
 // Source for one episode. src maps a variant label ("English Dub, Extended Cut") to { res: fileId }.
@@ -164,7 +154,7 @@ function scrape(doc) {
     return arcs.filter((a) => a.eps.length);
 }
 
-if (typeof module !== 'undefined') module.exports = { guessTo, parseChpl, skipRanges, zonesOf, pickSource, scrape, newer };
+if (typeof module !== 'undefined') module.exports = { parseChpl, skipRanges, pickSource, scrape, newer };
 
 // pixeldrain list player: side bars hidden, chapters skipped, playback kept going between files.
 function pixeldrain() {
@@ -217,12 +207,6 @@ function onepace(arcs) {
     };
     const watched = get('watched', {}); // episode key -> 1
     const pos = get('pos', {}); // episode key -> resume seconds, dropped once watched
-    // Arc slug or episode key -> { from: opening start, intro: opening length, outro: seconds before end }.
-    // An episode's own mark wins per field; the arc's is the default for its unmarked episodes.
-    // from is kept per episode only: an opening's length holds across an arc, where it begins does not.
-    const marks = get('marks', {});
-    const markOf = () => (cur < 0 ? {} : { ...marks[eps[cur].arc], ...marks[eps[cur].key] });
-    const zones = () => (cur < 0 ? [] : zonesOf(ranges, markOf(), video.duration));
     const variants = [...new Set(eps.flatMap((e) => Object.keys(e.src).map((l) => l.split(',')[0].trim())))];
 
     GM_addStyle(`
@@ -286,7 +270,6 @@ function onepace(arcs) {
         .fill { position: absolute; left: 0; top: 0; bottom: 0; background: #fff; border-radius: 3px; pointer-events: none; }
         .zone { position: absolute; top: 0; bottom: 0; background: #fff5; pointer-events: none; }
         .tick { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px #000a; pointer-events: none; }
-        .tick.mark { background: #4caf50; }
         .crow { display: flex; gap: 8px; align-items: center; color: #fff; }
         .crow .time { margin-right: auto; font-variant-numeric: tabular-nums; }
         .crow button, .skipi { background: #0009; border-color: #fff3; color: #fff; }
@@ -385,7 +368,7 @@ function onepace(arcs) {
     const pipBtn = named('pip', 'picture in picture', () => (document.pictureInPictureElement ? document.exitPictureInPicture() : video.requestPictureInPicture()).catch(() => {}));
     pipBtn.hidden = !document.pictureInPictureEnabled;
     const fullBtn = named('full', 'fullscreen (f)', () => full());
-    const skipi = button('skip intro', () => { const to = skipTarget(); done.add('intro'); if (to != null) video.currentTime = to; });
+    const skipi = button('skip intro', () => { const z = zoneAt(); if (z) { done.add(z); video.currentTime = z.end; } });
     skipi.className = 'skipi';
     skipi.hidden = true;
     const fail = el('div', { className: 'fail', hidden: true }, 'this file did not load', button('retry', () => { if (cur >= 0) play(cur, pos[eps[cur].key] || 0); }));
@@ -456,44 +439,25 @@ function onepace(arcs) {
         try {
             const d = obj(JSON.parse(await file.files[0].text()));
             Object.assign(watched, obj(d.watched));
-            Object.assign(marks, obj(d.marks));
             Object.assign(pos, obj(d.pos));
-            set('watched', watched); set('marks', marks); set('pos', pos);
+            set('watched', watched); set('pos', pos);
             paint();
             status.textContent = 'imported';
         } catch (e) { status.textContent = 'import failed: ' + e.message; }
         file.value = '';
     };
     const exportBtn = button('export', () => {
-        const a = el('a', { download: 'pace.json', href: URL.createObjectURL(new Blob([JSON.stringify({ watched, marks, pos })], { type: 'application/json' })) });
+        const a = el('a', { download: 'pace.json', href: URL.createObjectURL(new Blob([JSON.stringify({ watched, pos })], { type: 'application/json' })) });
         a.click();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
     const seek = (d) => { video.currentTime = Math.min(Math.max(video.currentTime + d, 0), video.duration || 0); };
-    // Clearing takes a second click within 3 s.
-    let armed = 0;
-    const clearBtn = button('clear marks', () => {
-        if (!armed) {
-            clearBtn.textContent = 'click again to clear';
-            armed = setTimeout(() => { armed = 0; clearBtn.textContent = 'clear marks'; }, 3000);
-            return;
-        }
-        clearTimeout(armed);
-        armed = 0;
-        clearBtn.textContent = 'clear marks';
-        mark(null);
-    });
     const settings = el('div', { className: 'settings', hidden: true },
         el('div', { className: 'row' }, select('variant', variants, 'subtitles or dub'), select('res', RES, 'resolution')),
         el('div', { className: 'opts' },
             check('alt', 'alternate cuts', true),
             check('skip', 'skip intro/outro'),
             check('auto', 'autonext')),
-        el('div', { className: 'row' },
-            button('mark intro start', () => mark('from')),
-            button('mark intro end', () => mark('intro')),
-            button('mark outro start', () => mark('outro')),
-            clearBtn),
         note,
         el('div', { className: 'row' }, exportBtn, button('import', () => file.click()), file),
         el('div', { className: 'row' }, updateBtn, button('show onepace page', () => page())),
@@ -531,9 +495,9 @@ function onepace(arcs) {
     };
 
     let cur = -1;
-    let ranges = [];
+    let ranges = null; // skip zones of the playing file, null until its chapters are read
     let chapters = [];
-    let done = new Set(); // per-file: 'intro', 'outro', chapter ranges
+    let done = new Set(); // skip zones taken in the playing file
 
     const paint = () => {
         for (const ep of eps) {
@@ -543,32 +507,9 @@ function onepace(arcs) {
         }
         for (const h of heads.values()) h.count.textContent = `${h.arc.eps.filter((e) => watched[e.key]).length}/${h.arc.eps.length}`;
         total.textContent = `${eps.filter((e) => watched[e.key]).length}/${eps.length} watched`;
-        const m = markOf();
         drawTicks();
-        note.textContent = [ranges.length && `chapters: ${ranges.map((r) => r.title).join(', ')}`,
-            m.intro && `intro ${fmt(m.from || 0)} to ${fmt((m.from || 0) + m.intro)}`, m.outro && `outro last ${Math.round(m.outro)}s`].filter(Boolean).join(' · ');
+        note.textContent = chapters.length ? `chapters: ${chapters.map((c) => c.title).join(', ')}` : '';
     };
-
-    // kind: 'from' intro start, 'intro' intro end, 'outro' outro start, all at the current time; null clears.
-    // Moving the start keeps a marked end where it is. The zone just marked counts as taken for this file.
-    function mark(kind) {
-        const { arc, key } = eps[cur];
-        const t = video.currentTime;
-        if (!kind) { delete marks[arc]; delete marks[key]; }
-        else {
-            const own = { ...marks[key] };
-            const from = own.from || 0;
-            if (kind === 'outro') own.outro = video.duration - t;
-            else if (kind === 'intro') own.intro = t - from;
-            else { if (own.intro) own.intro += from - t; own.from = t; }
-            if (!(own.intro > 0)) delete own.intro;
-            marks[key] = own;
-            marks[arc] = { ...marks[arc], ...(own.intro && { intro: own.intro }), ...(own.outro && { outro: own.outro }) };
-            done.add(kind === 'outro' ? 'outro' : 'intro');
-        }
-        set('marks', marks);
-        paint();
-    }
 
     async function play(i, at = 0, go = true) {
         if (i < 0 || i >= eps.length) return;
@@ -600,7 +541,7 @@ function onepace(arcs) {
         if (up) next.textContent = `next: ${up.arc === ep.arc ? '' : arcs.find((a) => a.slug === up.arc).title + ' '}${up.num} · ${up.title}`;
         fail.hidden = true;
         desc.textContent = `${ep.desc}  [${s.label} · ${s.res}]`;
-        ranges = [];
+        ranges = null;
         chapters = [];
         done = new Set();
         dl.href = `https://pixeldrain.net/api/file/${s.id}?download`;
@@ -633,9 +574,9 @@ function onepace(arcs) {
         if (t > d * 0.9) finish();
         else if (Math.abs(t - (pos[key] || 0)) >= 5) { pos[key] = Math.floor(t); set('pos', pos); }
         if (!opt.skip) return;
-        const z = zones().find((x) => t >= x.start && t < x.end && !done.has(x.id));
+        const z = (ranges || []).find((x) => t >= x.start && t < x.end && !done.has(x));
         if (!z) return;
-        done.add(z.id);
+        done.add(z);
         if (z.end >= d - 1) { finish(); if (opt.auto) play(cur + 1); }
         else video.currentTime = z.end;
     });
@@ -695,43 +636,33 @@ function onepace(arcs) {
         const ss = String(n % 60).padStart(2, '0');
         return n >= 3600 ? `${Math.floor(n / 3600)}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
     };
-    // Shown over intro time the auto skip did not take: a zone while skip is off or replayed,
-    // or, with no intro known, the guess window.
-    function skipTarget() {
+    // Shown over intro time the auto skip did not take: skip off, or a zone replayed.
+    const zoneAt = () => {
         const t = video.currentTime;
-        const d = video.duration;
-        if (!d || cur < 0) return null;
-        const z = zones().find((x) => t >= x.start && t < x.end && x.end < d - 1);
-        if (z) return z.end;
-        if (ranges.length || markOf().intro) return null;
-        return guessTo(t, d, done.has('intro'));
-    }
+        return (ranges || []).find((x) => t >= x.start && t < x.end && x.end < video.duration - 1);
+    };
     const progress = () => {
         fill.style.width = `${(video.currentTime / video.duration || 0) * 100}%`;
         time.textContent = `${fmt(video.currentTime)} / ${fmt(video.duration)}`;
-        skipi.hidden = skipTarget() == null;
-        skipi.textContent = ranges.length || markOf().intro ? 'skip intro' : `+${GUESS}s`;
+        skipi.hidden = !zoneAt();
         track.setAttribute('aria-valuemax', Math.floor(video.duration || 0));
         track.setAttribute('aria-valuenow', Math.floor(video.currentTime));
         track.setAttribute('aria-valuetext', time.textContent);
     };
     for (const ev of ['timeupdate', 'durationchange', 'seeking', 'emptied']) video.addEventListener(ev, progress);
     video.addEventListener('loadedmetadata', drawTicks);
-    // Shaded zones are skip zones, white ticks chapter starts, green ticks the bounds of marked zones.
+    // Shaded zones are skip zones, white ticks chapter starts.
     function drawTicks() {
         ticks.replaceChildren();
         const d = video.duration;
         if (!d || cur < 0) return;
         const at = (cls, a, b) => ticks.append(el('div', { className: cls, style: `left:${(a / d) * 100}%` + (b == null ? '' : `;width:${((b - a) / d) * 100}%`) }));
         for (const c of chapters) if (c.start > 0) at('tick', c.start);
-        for (const z of zones()) {
-            at('zone', z.start, z.end);
-            if (!ranges.length) for (const t of [z.start, z.end]) if (t > 0 && t < d) at('tick mark', t);
-        }
+        for (const z of ranges || []) at('zone', z.start, z.end);
     }
     // A seek on the bar into a skip zone plays it: the zone counts as taken for this file.
     const seekAt = (t) => {
-        for (const z of zones()) if (t >= z.start && t < z.end) done.add(z.id);
+        for (const z of ranges || []) if (t >= z.start && t < z.end) done.add(z);
         video.currentTime = t;
     };
     const seekTo = (e) => {
