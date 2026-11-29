@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.27
+// @version      1.28
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -397,6 +397,11 @@ function onepace(arcs) {
     updateBtn.title = 'check greasyfork for a new version';
     latest().then((v) => { if (newer(v, GM_info.script.version)) { updateBtn.textContent = `update ${v}`; gear.textContent = 'pace •'; } }).catch(() => {});
     const seek = (d) => { video.currentTime = Math.min(Math.max(video.currentTime + d, 0), video.duration || 0); };
+    // The picture-in-picture window draws its seek buttons only for these handlers.
+    if ('mediaSession' in navigator) {
+        navigator.mediaSession.setActionHandler('seekbackward', () => seek(-10));
+        navigator.mediaSession.setActionHandler('seekforward', () => seek(10));
+    }
     const settings = el('div', { className: 'settings', hidden: true },
         el('div', { className: 'row' }, select('variant', variants, 'subtitles or dub'), select('res', RES, 'resolution')),
         el('div', { className: 'opts' },
