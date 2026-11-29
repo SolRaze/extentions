@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.29
+// @version      1.30
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -421,8 +421,6 @@ function onepace(arcs) {
                 el('div', { className: 'bar' },
                     el('div', { className: 'mid' },
                         prevBtn,
-                        button('−10s', () => seek(-10)),
-                        button('+10s', () => seek(10)),
                         nextBtn),
                     dl),
                 title,
