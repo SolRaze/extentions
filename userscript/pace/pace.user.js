@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.28
+// @version      1.29
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -344,7 +344,7 @@ function onepace(arcs) {
     const gear = named('pace', 'settings', () => { settings.hidden = !settings.hidden; });
     gear.className = 'gear';
     const stage = el('div', { className: 'stage' }, video, ov, spin, fail, skipi,
-        el('div', { className: 'ctl' }, track, el('div', { className: 'crow' }, playBtn, time, volBtn, pipBtn, fullBtn)));
+        el('div', { className: 'ctl' }, track, el('div', { className: 'crow' }, playBtn, named('−10s', 'back 10 seconds (,)', () => seek(-10)), named('+10s', 'forward 10 seconds (.)', () => seek(10)), time, volBtn, pipBtn, fullBtn)));
     const full = () => (document.fullscreenElement ? document.exitFullscreen() : stage.requestFullscreen()).catch(() => {});
 
     const narrow = matchMedia('(max-width: 800px)');
@@ -397,11 +397,6 @@ function onepace(arcs) {
     updateBtn.title = 'check greasyfork for a new version';
     latest().then((v) => { if (newer(v, GM_info.script.version)) { updateBtn.textContent = `update ${v}`; gear.textContent = 'pace •'; } }).catch(() => {});
     const seek = (d) => { video.currentTime = Math.min(Math.max(video.currentTime + d, 0), video.duration || 0); };
-    // The picture-in-picture window draws its seek buttons only for these handlers.
-    if ('mediaSession' in navigator) {
-        navigator.mediaSession.setActionHandler('seekbackward', () => seek(-10));
-        navigator.mediaSession.setActionHandler('seekforward', () => seek(10));
-    }
     const settings = el('div', { className: 'settings', hidden: true },
         el('div', { className: 'row' }, select('variant', variants, 'subtitles or dub'), select('res', RES, 'resolution')),
         el('div', { className: 'opts' },
