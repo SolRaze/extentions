@@ -13,7 +13,7 @@ global.document = {
     createElement: () => ({ getContext: () => ({}) })
 };
 
-const { frameTime, fpsOf, clampSeek, seekKeyDelta, tame, segmentAt, newer, cookieFile, parsePage, newPairs, planCleanup, editAction } = require('./flush.user.js');
+const { frameTime, fpsOf, clampSeek, seekKeyDelta, tame, blockAv1, segmentAt, newer, cookieFile, parsePage, newPairs, planCleanup, editAction } = require('./flush.user.js');
 
 // clampSeek: never leaves the [0, duration] range
 assert.strictEqual(clampSeek(30, 10, 100), 40);
@@ -46,6 +46,25 @@ assert.strictEqual(seekKeyDelta(key({ target: { tagName: 'INPUT' } }), 10, false
 assert.strictEqual(seekKeyDelta(key({ target: { tagName: 'DIV', isContentEditable: true } }), 10, false), 0, 'must not seek while typing a comment');
 assert.strictEqual(seekKeyDelta(key({ target: { tagName: 'DIV' } }), 10, false), 10, 'plain page elements still seek');
 console.log('seek: ok');
+
+// blockAv1: every codec probe refuses AV1 and passes the rest through
+{
+    class Media { canPlayType() { return 'probably'; } }
+    const w = { MediaSource: { isTypeSupported: () => true }, HTMLMediaElement: Media,
+        navigator: { mediaCapabilities: { decodingInfo: async () => ({ supported: true }) } } };
+    blockAv1(w);
+    const av1 = 'video/mp4; codecs="av01.0.08M.08"', vp9 = 'video/webm; codecs="vp9"';
+    assert.strictEqual(w.MediaSource.isTypeSupported(av1), false);
+    assert.strictEqual(w.MediaSource.isTypeSupported(vp9), true);
+    assert.strictEqual(new Media().canPlayType(av1), '');
+    assert.strictEqual(new Media().canPlayType(vp9), 'probably');
+    const probe = (contentType) => w.navigator.mediaCapabilities.decodingInfo({ video: { contentType } });
+    Promise.all([probe(av1), probe(vp9)]).then(([a, v]) => {
+        assert.strictEqual(a.supported, false);
+        assert.strictEqual(v.supported, true);
+        console.log('no av1: ok');
+    });
+}
 
 tame(win);
 const { setTimeout: tamedTimeout, clearTimeout: tamedClear } = win;

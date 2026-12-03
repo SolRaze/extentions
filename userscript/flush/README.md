@@ -12,6 +12,7 @@ store | flush.hide.<group> per group | flush.ruleoff selectors switched off
 
 youtube features
 cpu tamer | timer callbacks on animation frames | applies on reload
+no av1 | vp9 or h.264 instead | hardware decode on chips without av1, m1 and m2 | applies on reload
 frame scroller | top middle of the player | wheel down next frame, up previous | ‹ › step too | pauses | time and frame number | fades with the player controls
 seek buttons | , and . keys | 1-60s step
 miniplayer button | i key
@@ -36,7 +37,7 @@ store | tampermonkey storage flush.library | flush.sent pairs mark has been sent
 settings
 flush pill right edge | above mark's and hoard's | or tampermonkey menu settings, the way in from fullscreen | esc, ✕ or click outside closes
 update | checks greasyfork when the panel opens, label shows the new version | click opens tampermonkey's install page | reload after
-sections fold, state kept | player | sponsorblock skip | hidden | other: cpu tamer, cookies in private tabs | applies live | cpu tamer on reload
+sections fold, state kept | player | sponsorblock skip | hidden | other: cpu tamer, no av1, cookies in private tabs | applies live | cpu tamer, no av1 on reload
 step sliders show only while their switch is on
 all on by default | flush.hide off keeps every group without its own setting off | sponsorblock: sponsor, self promotion, subscribe reminder | kept in tampermonkey storage
 sponsorblock skips only during playback | stepping frames through a segment stays there
@@ -47,7 +48,7 @@ members rule also hides paid videos | same badge | join and membership rules eng
 hide selectors are youtube's generated class names | a deploy renames them | stale ones just stop hiding, count 0 in the panel
 network filters as css | img[src*=] and iframe[src*=] | the request still goes out, only the element hides
 remove the same filters from ublock | ublock hiding them keeps the switches here from showing anything
-cpu tamer patches the page window | needs `unsafeWindow` grant
+cpu tamer, no av1 patch the page window | needs `unsafeWindow` grant
 not in embedded players | @noframes
 no innerHTML | youtube enforces trusted types
 button icons 24px like the player's own | 36 grid cropped by viewBox

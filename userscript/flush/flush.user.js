@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         flush
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/flush
-// @version      1.15
+// @version      1.16
 // @description  decluttered youtube, a switch per hidden element | members only, paid and promo content hidden | seek buttons and keys, miniplayer, gestures, sponsorblock, cpu tamer, playlists tagged in mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -179,7 +179,7 @@ const editAction = (o) => o.op === 'add' ? { action: 'ACTION_ADD_VIDEO', addedVi
     : o.set ? { action: 'ACTION_REMOVE_VIDEO', setVideoId: o.set } : { action: 'ACTION_REMOVE_VIDEO_BY_VIDEO_ID', removedVideoId: o.id };
 
 // Settings, all in tampermonkey storage. Toggles default on.
-const DEFAULTS = { cputamer: true, seek: true, frames: true, miniplayer: true, gesture: true, 'seek-step': 10, 'gesture-sensitivity': 5,
+const DEFAULTS = { cputamer: true, noav1: true, seek: true, frames: true, miniplayer: true, gesture: true, 'seek-step': 10, 'gesture-sensitivity': 5,
     'sb.sponsor': true, 'sb.selfpromo': true, 'sb.interaction': true, 'sb.intro': false, 'sb.outro': false, 'sb.preview': false, 'sb.filler': false, 'sb.music_offtopic': false };
 // a hide group without its own setting follows flush.hide, the all-groups switch
 const cfg = (k) => GM_getValue('flush.' + k, k.startsWith('hide.') ? GM_getValue('flush.hide', true) : DEFAULTS[k]);
@@ -268,6 +268,31 @@ function tame(win) {
     // YouTube sniffs for native source on these; keep the disguise.
     for (const k of ['setTimeout', 'setInterval', 'clearTimeout', 'clearInterval']) {
         try { win[k].toString = native[k].toString.bind(native[k]); } catch { /* frozen */ }
+    }
+}
+
+/*
+ * Reports AV1 as unsupported, so YouTube serves VP9 or H.264. Chips without an AV1
+ * decoder (Apple M1, M2) decode it on the CPU; VP9 and H.264 go to the media engine.
+ * Runs at document-start, before the player probes codecs. Applies on the next load.
+ */
+const isAv1 = (type) => /\bav0?1\b/i.test(String(type));
+function blockAv1(win) {
+    const mse = win.MediaSource;
+    if (mse) {
+        const supported = mse.isTypeSupported.bind(mse);
+        mse.isTypeSupported = (type) => !isAv1(type) && supported(type);
+    }
+    const proto = win.HTMLMediaElement?.prototype;
+    if (proto) {
+        const canPlay = proto.canPlayType;
+        proto.canPlayType = function (type) { return isAv1(type) ? '' : canPlay.call(this, type); };
+    }
+    const caps = win.navigator?.mediaCapabilities;
+    if (caps) {
+        const info = caps.decodingInfo.bind(caps);
+        caps.decodingInfo = async (c) => isAv1(c?.video?.contentType)
+            ? { supported: false, smooth: false, powerEfficient: false, configuration: c } : info(c);
     }
 }
 
@@ -511,7 +536,7 @@ function handleTime(e) {
     showOverlay(`skipped ${s.category.replace('_', ' ')}`);
 }
 
-// Settings panel. Every change saves and applies at once, except the cpu tamer.
+// Settings panel. Every change saves and applies at once, except the cpu tamer and no av1.
 const SB_CATEGORIES = [['sponsor', 'sponsor'], ['selfpromo', 'self promotion'], ['interaction', 'subscribe reminder'], ['intro', 'intro'], ['outro', 'outro'], ['preview', 'preview | recap'], ['filler', 'filler'], ['music_offtopic', 'non-music in music']];
 const PANEL_CSS = `
 :host { all: initial; }
@@ -838,6 +863,7 @@ function buildPanel() {
             h('div', { className: 'hint' }, 'hover a rule to show what it hides'), ...hideGroups(toggle)),
         section('other', 'other', false, '',
             toggle('cputamer', 'cpu tamer (reload)'),
+            toggle('noav1', 'no av1 video (reload)'),
             ...(GM_info.isIncognito ? [h('button', { className: 'wide', title: 'save youtube.com cookies as Downloads/youtube-cookies.txt', onclick: () => saveCookies(say) }, 'get cookies for yt-dlp')] : [])),
         hint));
     return host;
@@ -891,6 +917,7 @@ function main() {
     SITE = siteOf(location.hostname);
     if (!SITE) return;
     if (cfg('cputamer')) tame(unsafeWindow);
+    if (cfg('noav1')) blockAv1(unsafeWindow);
     hideStyle = GM_addStyle('');
     applyHide();
     GM_registerMenuCommand('settings', () => togglePanel());
@@ -932,5 +959,5 @@ function main() {
     });
 }
 
-if (typeof module !== 'undefined') module.exports = { frameTime, fpsOf, clampSeek, seekKeyDelta, tame, SITES, siteOf, hideCss, segmentAt, newer, cookieFile, parsePage, newPairs, planCleanup, editAction };
+if (typeof module !== 'undefined') module.exports = { frameTime, fpsOf, clampSeek, seekKeyDelta, tame, blockAv1, SITES, siteOf, hideCss, segmentAt, newer, cookieFile, parsePage, newPairs, planCleanup, editAction };
 else main();
