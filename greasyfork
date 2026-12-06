@@ -15,7 +15,7 @@ log=${2:?changelog missing}
 js=$(ls "$dir"/*.user.js)
 id=$(sed -nE 's|.*update\.greasyfork\.org/scripts/([0-9]+)/.*|\1|p' "$js" | head -1)
 
-entry=${GF_ENTRY:-ne-ol/greasyfork.org}
+entry=${GF_ENTRY:-hub/greasyfork.org}
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
