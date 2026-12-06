@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lance
 // @namespace    https://github.com/SolRaze/extentions/blob/main/userscript/lance
-// @version      1.5
+// @version      1.6
 // @description  claude.ai chat export, usage tracker, enter-as-newline, first-prompt text
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -11,7 +11,6 @@
 // @include      *://claude.ai/*
 // @noframes
 // @run-at       document-idle
-// @grant        GM_addStyle
 // @grant        GM_setValue
 // @grant        GM_getValue
 // @grant        GM_registerMenuCommand
@@ -217,23 +216,65 @@ else (function () {
         else anchorSave(mdDoc(title, pairs), "text/markdown", name);
     }
 
-    // Narrow tab on the right edge, same slot as mark and pace, whose sites lance never runs on.
+    // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
+    // Identical copies in mark, flush, hoard, pace and lance: change all five together.
+    // Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+    // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
+    // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
+    const SIDE_PILL_CSS = `
+    :host { all: initial; }
+    button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); z-index: 2147482999; box-sizing: border-box;
+        width: 24px; height: 56px; margin: 0; padding: 0; display: grid; place-items: center; writing-mode: vertical-rl;
+        background: #1a1a1d; color: #d4d4d8; border: 1px solid #ffffff24; border-right: 0; border-radius: 8px 0 0 8px;
+        font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
+        opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
+    button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
+    button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
+    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+    button:active { transform: scale(.97); }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    `;
+    function sidePill(id, label, slot, title, onclick) {
+        const host = document.createElement('div');
+        host.id = id;
+        const root = host.attachShadow({ mode: 'closed' });
+        const style = document.createElement('style');
+        style.textContent = SIDE_PILL_CSS;
+        const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick });
+        btn.setAttribute('aria-label', title);
+        btn.setAttribute('aria-expanded', 'false');
+        btn.style.setProperty('--slot', slot);
+        root.append(style, btn);
+        document.documentElement.append(host);
+        return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+    }
+
+    // The pill opens a small menu beside it, kept in the pill's shadow root.
+    const MENU_CSS = `
+    .menu { position: fixed; right: 30px; top: calc(50% - 28px); z-index: 2147483646; display: flex; flex-direction: column; gap: 1px;
+        min-width: 160px; padding: 4px; background: #1c1c20; border: 1px solid #ffffff12; border-radius: 12px; box-shadow: 0 12px 40px #0009; }
+    .menu[hidden] { display: none; }
+    .menu button { all: unset; position: static; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: #e4e4e8bf; font: 500 12px system-ui, sans-serif; white-space: nowrap; }
+    .menu button:hover, .menu button:focus-visible { background: #ffffff12; color: #fff; }
+    .menu button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: -2px; }
+    `;
     function buildPill() {
-        const tab = document.createElement('button');
-        tab.className = 'lance-tab'; tab.textContent = 'lance';
         const menu = document.createElement('div');
-        menu.className = 'lance-menu'; menu.hidden = true;
-        const show = (on) => { menu.hidden = !on; tab.classList.toggle('open', on); };
+        menu.className = 'menu'; menu.hidden = true;
+        const pill = sidePill('lance-pill', 'lance', 0, 'lance menu', () => show(menu.hidden));
+        const show = (on) => { menu.hidden = !on; pill.open(on); if (on) menu.firstChild.focus(); };
         const item = (label, fn) => {
             const b = document.createElement('button');
-            b.className = 'lance-menu-item'; b.textContent = label;
+            b.type = 'button'; b.textContent = label;
             b.onclick = () => { show(false); fn(); };
             return b;
         };
         menu.append(item('export markdown', () => fileExport('md')), item('export json', () => fileExport('json')), item('settings', openDashboard));
-        tab.onclick = () => show(menu.hidden);
-        document.addEventListener('click', e => { if (!tab.contains(e.target) && !menu.contains(e.target)) show(false); });
-        document.body.append(tab, menu);
+        const style = document.createElement('style');
+        style.textContent = MENU_CSS;
+        pill.root.append(style, menu);
+        document.addEventListener('mousedown', e => { if (!menu.hidden && !e.composedPath().includes(pill.host)) show(false); }, true);
+        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { show(false); pill.btn.focus(); } }, true);
     }
 
     // ---- claude usage tracker ----
@@ -501,25 +542,6 @@ else (function () {
         dlg.appendChild(hint);
         document.body.appendChild(dlg);
     }
-
-    GM_addStyle(`
-        .lance-tab {
-            position: fixed; right: 0; top: calc(50% - 30px); z-index: 2147482999; background: #1a1a1d; color: #ddd;
-            border: 1px solid #555; border-right: 0; border-radius: 8px 0 0 8px; padding: 8px 3px; font: 12px system-ui; line-height: normal;
-            cursor: pointer; opacity: .85; writing-mode: vertical-rl;
-        }
-        .lance-tab:hover, .lance-tab:focus-visible, .lance-tab.open { opacity: 1; }
-        .lance-menu {
-            position: fixed; right: 26px; top: calc(50% - 30px); z-index: 2147483646; display: flex; flex-direction: column; gap: 1px;
-            min-width: 160px; padding: 4px; background: #1c1c20; border: 1px solid rgba(255,255,255,0.07); border-radius: 12px; box-shadow: 0 12px 40px rgba(0,0,0,0.6);
-        }
-        .lance-menu[hidden] { display: none; }
-        .lance-menu-item {
-            padding: 9px 12px; background: transparent; border: none; border-radius: 8px; text-align: left; cursor: pointer;
-            color: rgba(228,228,232,0.75); font: 500 12px system-ui; white-space: nowrap;
-        }
-        .lance-menu-item:hover, .lance-menu-item:focus-visible { background: rgba(255,255,255,0.07); color: #fff; }
-    `);
 
     GM_registerMenuCommand("settings", openDashboard);
 

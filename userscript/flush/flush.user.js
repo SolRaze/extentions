@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         flush
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/flush
-// @version      1.16
+// @version      1.17
 // @description  decluttered youtube, a switch per hidden element | members only, paid and promo content hidden | seek buttons and keys, miniplayer, gestures, sponsorblock, cpu tamer, playlists tagged in mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -574,15 +574,38 @@ summary label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, monospace; opacity: .75; }
 `;
 
-// Same look as mark's .pill-open: a narrow tab on the right edge.
-// One slot per script on the edge: flush -90px, mark, pace and lance -30px, hoard +30px from the middle.
-const PILL_CSS = `
+// Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
+// Identical copies in mark, flush, hoard, pace and lance: change all five together.
+// Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+// mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
+// Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
+const SIDE_PILL_CSS = `
 :host { all: initial; }
-button { position: fixed; right: 0; top: calc(50% - 90px); z-index: 2147482999; background: #1a1a1d; color: #ddd; border: 1px solid #555; border-right: 0;
-    border-radius: 8px 0 0 8px; padding: 8px 3px; font: 12px system-ui; line-height: normal; cursor: pointer; opacity: .85; box-sizing: border-box;
-    writing-mode: vertical-rl; }
-button:hover, button:focus-visible { opacity: 1; }
+button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); z-index: 2147482999; box-sizing: border-box;
+    width: 24px; height: 56px; margin: 0; padding: 0; display: grid; place-items: center; writing-mode: vertical-rl;
+    background: #1a1a1d; color: #d4d4d8; border: 1px solid #ffffff24; border-right: 0; border-radius: 8px 0 0 8px;
+    font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
+    opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
+button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
+button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
+button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
 `;
+function sidePill(id, label, slot, title, onclick) {
+    const host = document.createElement('div');
+    host.id = id;
+    const root = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = SIDE_PILL_CSS;
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick });
+    btn.setAttribute('aria-label', title);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.style.setProperty('--slot', slot);
+    root.append(style, btn);
+    document.documentElement.append(host);
+    return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+}
 
 // Latest version from greasyfork's meta file; installing goes through tampermonkey's own page.
 const META_URL = 'https://update.greasyfork.org/scripts/598191/flush.meta.js';
@@ -868,12 +891,14 @@ function buildPanel() {
         hint));
     return host;
 }
-function closePanel() { panel?.remove(); panel = null; applyHide(); }
+let pill;
+function closePanel() { panel?.remove(); panel = null; applyHide(); pill?.open(false); }
 function togglePanel() {
     if (panel) return closePanel();
     panel = buildPanel();
     Object.assign(panel.style, { right: '10px', top: '46px' });
     (document.fullscreenElement || document.body).append(panel);
+    pill?.open(true);
 }
 
 // SITE is the SITES key of this page.
@@ -924,12 +949,8 @@ function main() {
     document.addEventListener('mousedown', (e) => {
         if (panel && !e.composedPath().some(n => n === panel || n.id === 'flush-pill')) closePanel();
     }, true);
-    const pill = () => {
-        // shadow root keeps the site's own button css off it, so it renders exactly like mark's pill
-        const el = h('div', { id: 'flush-pill' });
-        el.attachShadow({ mode: 'closed' }).append(h('style', {}, PILL_CSS), h('button', { title: 'flush settings', onclick: togglePanel }, 'flush'));
-        document.body.append(el);
-    };
+    // On document so esc closes the panel wherever focus is.
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel) closePanel(); }, true);
     const ready = (fn) => document.body ? fn() : document.addEventListener('DOMContentLoaded', fn, { once: true });
     GM_addStyle('.custom-yt-btn svg { pointer-events: none; }' + FRAMES_CSS);
 
@@ -954,7 +975,7 @@ function main() {
         applyTimer = setTimeout(() => { applyTimer = 0; applyFeatures(); }, 250);
     };
     ready(() => {
-        pill();
+        pill = sidePill('flush-pill', 'flush', -1, 'flush settings', togglePanel);
         new MutationObserver(scheduleApply).observe(document.body, { childList: true, subtree: true }); applyFeatures(); loadSegments();
     });
 }

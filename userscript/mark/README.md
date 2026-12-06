@@ -4,7 +4,7 @@ tag users, posts, videos, communities and links | colours | notes | per-tag hide
 x | reddit | github | youtube | instagram | hacker news | soundcloud | pinterest | civitai
 
 usage
-hover a link | 🏷 button beside it | or press t
+hover a link | tag button beside it | or press t
 editor | applied tags on top | every known tag as a pill, sized by use | click toggles
 typing filters the pills | enter adds typed tag, existing casing reused | tab picks first pill, prefix matches first | ⌫ removes last | esc closes
 note field per entry | shown as ✎ chip and chip tooltip
@@ -14,7 +14,7 @@ youtube | chips under clamped titles | the watch page title and channel header c
 off-site links tag as plain links | same-site links without a rule never
 
 tags page
-mark pill right edge | alt+shift+t | or tampermonkey menu `mark` | full-tab overlay
+mark pill right edge, middle slot | alt+shift+t | or tampermonkey menu `mark` | full-tab overlay
 tag cloud sized by use | search narrows it | tab completes the last word to a tag, again cycles, shift+tab back | click tags to filter | several tags = entries carrying all
 one tag picked | rename | renaming onto an existing tag merges | colour slider | effect | delete tag
 compact rows | type icon, title, chips | url and note on hover | edit | delete

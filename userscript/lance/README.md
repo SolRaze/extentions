@@ -7,7 +7,7 @@ export markdown | json | file yyyymmdd_turns_title
 usage tracker | session, weekly, opus bars over the input
 first-prompt text | one text in settings | mouse or keyboard send | once per chat
 enter inserts newline in the chat input | cmd or ctrl+enter sends | one switch | off = claude's own keys
-lance tab right edge | click opens export and settings
+lance pill right edge, middle slot | click opens export and settings | esc or click outside closes
 update | in settings | checks greasyfork, opens tampermonkey's install page | reload after
 
 gotchas

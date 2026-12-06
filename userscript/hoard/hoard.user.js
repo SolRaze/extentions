@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.32
+// @version      1.33
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -580,10 +580,40 @@ function main() {
         #hoard-view a { color: #8ab4ff; }
         #hoard-view .x { position: fixed; top: 12px; right: 16px; z-index: 1; background: #1a1a1d; color: #ddd; border: 1px solid #333;
                          border-radius: 50%; width: 32px; height: 32px; font: 16px system-ui; cursor: pointer; }
-        #hoard-pill { position: fixed; right: 0; top: calc(50% + 30px); z-index: 2147482999; background: #1a1a1d; color: #ddd;
-                      border: 1px solid #555; border-right: 0; border-radius: 8px 0 0 8px; padding: 8px 3px; font: 12px system-ui; cursor: pointer;
-                      writing-mode: vertical-rl; }
     `);
+
+    // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
+    // Identical copies in mark, flush, hoard, pace and lance: change all five together.
+    // Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+    // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
+    // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
+    const SIDE_PILL_CSS = `
+    :host { all: initial; }
+    button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); z-index: 2147482999; box-sizing: border-box;
+        width: 24px; height: 56px; margin: 0; padding: 0; display: grid; place-items: center; writing-mode: vertical-rl;
+        background: #1a1a1d; color: #d4d4d8; border: 1px solid #ffffff24; border-right: 0; border-radius: 8px 0 0 8px;
+        font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
+        opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
+    button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
+    button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
+    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+    button:active { transform: scale(.97); }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    `;
+    function sidePill(id, label, slot, title, onclick) {
+        const host = document.createElement('div');
+        host.id = id;
+        const root = host.attachShadow({ mode: 'closed' });
+        const style = document.createElement('style');
+        style.textContent = SIDE_PILL_CSS;
+        const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick });
+        btn.setAttribute('aria-label', title);
+        btn.setAttribute('aria-expanded', 'false');
+        btn.style.setProperty('--slot', slot);
+        root.append(style, btn);
+        document.documentElement.append(host);
+        return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+    }
 
     const h = (tag, props = {}, ...kids) => {
         const el = Object.assign(document.createElement(tag), props);
@@ -671,8 +701,8 @@ function main() {
                 h('button', { textContent: '✕', title: 'close (esc)', onclick: close })),
             statusEl, selBar),
         body);
-    document.body.append(root, viewer,
-        h('button', { id: 'hoard-pill', textContent: 'hoard', onclick: open }));
+    document.body.append(root, viewer);
+    const pill = sidePill('hoard-pill', 'hoard', 1, 'open hoard', () => root.hidden ? open() : close());
 
     let busy = false;
     async function run(task) {
@@ -1092,12 +1122,14 @@ function main() {
         if (!open.checked) { open.checked = true; checkUpdate(); loadTags().then(render, e => status('tag store: ' + e.message)); }
         root.hidden = false;
         document.documentElement.style.overflow = 'hidden';
+        pill.open(true);
         render();
     }
     function close() {
         root.hidden = true;
         viewer.hidden = true;
         document.documentElement.style.overflow = '';
+        pill.open(false);
     }
     // capture phase: Instagram's own handlers stop Escape before it bubbles to document
     window.addEventListener('keydown', e => {

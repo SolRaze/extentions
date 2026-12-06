@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.30
+// @version      1.31
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -675,6 +675,39 @@ function onepace(arcs) {
     play(last >= 0 ? last : Math.max(first, 0), 0, false);
 }
 
+// Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
+// Identical copies in mark, flush, hoard, pace and lance: change all five together.
+// Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+// mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
+// Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
+const SIDE_PILL_CSS = `
+:host { all: initial; }
+button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); z-index: 2147482999; box-sizing: border-box;
+    width: 24px; height: 56px; margin: 0; padding: 0; display: grid; place-items: center; writing-mode: vertical-rl;
+    background: #1a1a1d; color: #d4d4d8; border: 1px solid #ffffff24; border-right: 0; border-radius: 8px 0 0 8px;
+    font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
+    opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
+button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
+button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
+button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+`;
+function sidePill(id, label, slot, title, onclick) {
+    const host = document.createElement('div');
+    host.id = id;
+    const root = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = SIDE_PILL_CSS;
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick });
+    btn.setAttribute('aria-label', title);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.style.setProperty('--slot', slot);
+    root.append(style, btn);
+    document.documentElement.append(host);
+    return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+}
+
 // onepace.net watch page: the page hidden behind a full-window frame of the player, fed the scraped arcs.
 function frame() {
     const arcs = scrape(document);
@@ -683,12 +716,11 @@ function frame() {
         html.pace-on { overflow: hidden !important; }
         html.pace-on body > :not(#pace) { display: none !important; }
         #pace { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; z-index: 2147483646; background: #0b0d10; }
-        #pace-pill { position: fixed; right: 0; top: calc(50% - 30px); z-index: 2147483646; font: 500 14px/1.45 sans-serif; color: #d8dde3; background: #1a1f26; border: 1px solid #2a313a; border-right: 0; border-radius: 8px 0 0 8px; padding: 8px 3px; writing-mode: vertical-rl; cursor: pointer; }
-        #pace[hidden], #pace-pill[hidden] { display: none; }
+        #pace[hidden] { display: none; }
     `);
     const player = Object.assign(document.createElement('iframe'), { id: 'pace', src: PLAYER, allow: 'autoplay; fullscreen; picture-in-picture' });
-    const pill = Object.assign(document.createElement('button'), { id: 'pace-pill', textContent: 'pace' });
-    document.body.append(player, pill);
+    document.body.append(player);
+    const pill = sidePill('pace-pill', 'pace', 0, 'back to the player', () => show(true));
 
     // The page's router rewrites <title> after load, so the tab title is held while the player shows.
     const TITLE = 'One Piece';
@@ -699,11 +731,10 @@ function frame() {
     const show = (on) => {
         document.title = on ? TITLE : pageTitle;
         player.hidden = !on;
-        pill.hidden = on;
+        pill.host.style.display = on ? 'none' : ''; // the player covers the page, the pill only shows on the page
         document.documentElement.classList.toggle('pace-on', on);
         if (on) player.focus();
     };
-    pill.onclick = () => show(true);
     addEventListener('message', (e) => {
         if (e.origin !== new URL(PLAYER).origin || e.source !== player.contentWindow) return;
         if (e.data === 'pace:ready') player.contentWindow.postMessage({ arcs }, e.origin);

@@ -35,7 +35,7 @@ export | Downloads/flush-playlists.json | library + mark tags
 store | tampermonkey storage flush.library | flush.sent pairs mark has been sent
 
 settings
-flush pill right edge | above mark's and hoard's | or tampermonkey menu settings, the way in from fullscreen | esc, ✕ or click outside closes
+flush pill right edge, slot above mark's | or tampermonkey menu settings, the way in from fullscreen | esc, ✕ or click outside closes
 update | checks greasyfork when the panel opens, label shows the new version | click opens tampermonkey's install page | reload after
 sections fold, state kept | player | sponsorblock skip | hidden | other: cpu tamer, no av1, cookies in private tabs | applies live | cpu tamer, no av1 on reload
 step sliders show only while their switch is on

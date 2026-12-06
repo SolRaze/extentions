@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.14
+// @version      2.15
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -453,9 +453,6 @@ input:focus, textarea:focus { outline: 1px solid #4b6bfb; }
     background: #222c; color: #fff; display: none; place-items: center; font-size: 12px; box-shadow: 0 1px 4px #0005; }
 .btn.on { display: grid; }
 .btn:hover { background: #4b6bfb; }
-.pill-open { position: fixed; right: 0; top: calc(50% - 30px); z-index: 2147482999; background: #1a1a1d; color: #ddd; border: 1px solid #555; border-right: 0;
-    border-radius: 8px 0 0 8px; padding: 8px 3px; font: 12px system-ui; opacity: .85; writing-mode: vertical-rl; }
-.pill-open:hover, .pill-open:focus-visible { opacity: 1; }
 .pop, .lib { color: #e8e8ea; background: #1c1c20; }
 .pop { position: fixed; z-index: 2147483647; width: 380px; padding: 12px; display: grid; gap: 9px;
     border: 1px solid #ffffff1a; border-radius: 12px; box-shadow: 0 12px 40px #0008; }
@@ -600,7 +597,7 @@ function edit(anchor, entry) {
 // picked tags must match). With exactly one tag picked, the tag bar renames, recolours, sets its
 // effect or deletes it. Rows pick with checkboxes (shift extends) for the bulk bar.
 let lib = null;
-function closeLib() { lib?.remove(); lib = null; closePop(); document.documentElement.style.overflow = ''; }
+function closeLib() { lib?.remove(); lib = null; closePop(); document.documentElement.style.overflow = ''; pill?.open(false); }
 function openLib() {
     if (lib) return closeLib();
     const picked = new Set(), checked = new Set();
@@ -709,6 +706,7 @@ function openLib() {
         h('div', {}, cloud, tagbar), list, foot);
     root.append(lib);
     document.documentElement.style.overflow = 'hidden';
+    pill?.open(true);
     draw();
     search.focus();
 }
@@ -726,6 +724,48 @@ function setShowHidden(on) {
     document.documentElement.classList.toggle('mark-show-hidden', on);
 }
 
+// Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
+// Identical copies in mark, flush, hoard, pace and lance: change all five together.
+// Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+// mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
+// Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
+const SIDE_PILL_CSS = `
+:host { all: initial; }
+button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); z-index: 2147482999; box-sizing: border-box;
+    width: 24px; height: 56px; margin: 0; padding: 0; display: grid; place-items: center; writing-mode: vertical-rl;
+    background: #1a1a1d; color: #d4d4d8; border: 1px solid #ffffff24; border-right: 0; border-radius: 8px 0 0 8px;
+    font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
+    opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
+button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
+button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
+button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+button:active { transform: scale(.97); }
+@media (prefers-reduced-motion: reduce) { button { transition: none; } }
+`;
+function sidePill(id, label, slot, title, onclick) {
+    const host = document.createElement('div');
+    host.id = id;
+    const root = host.attachShadow({ mode: 'closed' });
+    const style = document.createElement('style');
+    style.textContent = SIDE_PILL_CSS;
+    const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick });
+    btn.setAttribute('aria-label', title);
+    btn.setAttribute('aria-expanded', 'false');
+    btn.style.setProperty('--slot', slot);
+    root.append(style, btn);
+    document.documentElement.append(host);
+    return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+}
+
+// Outline tag glyph, built node by node: innerHTML is a Trusted Types sink on sites that enforce it.
+function tagIcon() {
+    const ns = 'http://www.w3.org/2000/svg', el = (t, a) => { const n = document.createElementNS(ns, t); for (const k in a) n.setAttribute(k, a[k]); return n; };
+    const svg = el('svg', { width: 12, height: 12, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linejoin': 'round', 'aria-hidden': 'true' });
+    svg.append(el('path', { d: 'M3 12V3h9l9 9-9 9z' }), el('circle', { cx: 7.5, cy: 7.5, r: 1.5, fill: 'currentColor', stroke: 'none' }));
+    return svg;
+}
+
+let pill;
 function main() {
     load();
     pageHost = hostOf(norm(location.href));
@@ -733,8 +773,9 @@ function main() {
     host = h('div', { id: 'mark-ui' });
     // Open: vimium and page hotkeys read shadowRoot.activeElement to tell typing from shortcuts; a closed root eats the letters.
     root = host.attachShadow({ mode: 'open' });
-    btn = h('button', { className: 'btn', title: 'tag (t)', onclick: () => hovered && edit(hovered), onmouseenter: () => clearTimeout(hideTimer), onmouseleave: hideBtnSoon }, '🏷');
-    root.append(h('style', {}, UI_CSS), btn, h('button', { className: 'pill-open', title: 'tags page (alt+shift+t)', onclick: openLib }, 'mark'));
+    btn = h('button', { className: 'btn', title: 'tag (t)', onclick: () => hovered && edit(hovered), onmouseenter: () => clearTimeout(hideTimer), onmouseleave: hideBtnSoon }, tagIcon());
+    root.append(h('style', {}, UI_CSS), btn);
+    pill = sidePill('mark-pill', 'mark', 0, 'tags page (alt+shift+t)', openLib);
     GM_addStyle(PAGE_CSS + (site.css || ''));
     document.documentElement.append(host);
     setShowHidden(GM_getValue('mark.showHidden', false));
