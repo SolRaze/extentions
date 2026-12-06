@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lance
 // @namespace    https://github.com/SolRaze/extentions/blob/main/userscript/lance
-// @version      1.6
+// @version      1.7
 // @description  claude.ai chat export, usage tracker, enter-as-newline, first-prompt text
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -218,7 +218,7 @@ else (function () {
 
     // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
     // Identical copies in mark, flush, hoard, pace and lance: change all five together.
-    // Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+    // Slots, 64px apart around the middle: flush -1 | mark 0, on every site | hoard, pace, lance 1, never on one site together.
     // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
     // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
     const SIDE_PILL_CSS = `
@@ -261,7 +261,7 @@ else (function () {
     function buildPill() {
         const menu = document.createElement('div');
         menu.className = 'menu'; menu.hidden = true;
-        const pill = sidePill('lance-pill', 'lance', 0, 'lance menu', () => show(menu.hidden));
+        const pill = sidePill('lance-pill', 'lance', 1, 'lance menu', () => show(menu.hidden));
         const show = (on) => { menu.hidden = !on; pill.open(on); if (on) menu.firstChild.focus(); };
         const item = (label, fn) => {
             const b = document.createElement('button');

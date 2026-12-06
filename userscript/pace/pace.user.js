@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.31
+// @version      1.32
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -677,7 +677,7 @@ function onepace(arcs) {
 
 // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
 // Identical copies in mark, flush, hoard, pace and lance: change all five together.
-// Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+// Slots, 64px apart around the middle: flush -1 | mark 0, on every site | hoard, pace, lance 1, never on one site together.
 // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
 // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
 const SIDE_PILL_CSS = `
@@ -720,7 +720,7 @@ function frame() {
     `);
     const player = Object.assign(document.createElement('iframe'), { id: 'pace', src: PLAYER, allow: 'autoplay; fullscreen; picture-in-picture' });
     document.body.append(player);
-    const pill = sidePill('pace-pill', 'pace', 0, 'back to the player', () => show(true));
+    const pill = sidePill('pace-pill', 'pace', 1, 'back to the player', () => show(true));
 
     // The page's router rewrites <title> after load, so the tab title is held while the player shows.
     const TITLE = 'One Piece';

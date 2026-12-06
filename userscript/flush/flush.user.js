@@ -576,7 +576,7 @@ summary label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 
 // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
 // Identical copies in mark, flush, hoard, pace and lance: change all five together.
-// Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+// Slots, 64px apart around the middle: flush -1 | mark 0, on every site | hoard, pace, lance 1, never on one site together.
 // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
 // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
 const SIDE_PILL_CSS = `

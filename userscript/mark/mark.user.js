@@ -1,25 +1,13 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.15
+// @version      2.16
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
 // @supportURL   https://github.com/SolRaze/extentions/issues
 // @license      MIT
-// @match        https://*.x.com/*
-// @match        https://x.com/*
-// @match        https://twitter.com/*
-// @match        https://*.reddit.com/*
-// @match        https://github.com/*
-// @match        https://*.youtube.com/*
-// @match        https://*.instagram.com/*
-// @match        https://news.ycombinator.com/*
-// @match        https://soundcloud.com/*
-// @match        https://pinterest.com/*
-// @match        https://*.pinterest.com/*
-// @match        https://civitai.com/*
-// @match        https://civitai.red/*
+// @match        *://*/*
 // @noframes
 // @run-at       document-idle
 // @grant        GM_addStyle
@@ -37,13 +25,14 @@
 // ==/UserScript==
 
 // Link rules per site. item is the list entry effects apply to: a selector or a function of the link.
-// media lets image-only links count (pin and model grids have no text links).
+// media lets image-only links count (pin grids have no text links).
 // after(a) is the element chips go after, for titles clamped inside a heading. head is the page's
 // own title, which gets the chips of the page's url: a video page has no link to itself.
 // A rule is [type, regex, opts]: the regex runs on the normalized url (host without www/m, path,
 // query); opts.key builds the key from the match (default match[0]), opts.up the parent key whose
 // tags also drive effects (a post's user or community), opts.text must match the link text.
-// First matching rule wins, so specific paths go first. Rules apply to links on every matched site.
+// First matching rule wins, so specific paths go first. Rules apply to links on every site; a site
+// without rules tags off-site links as plain links.
 const GH_RESERVED = 'orgs|settings|topics|features|sponsors|marketplace|apps|collections|trending|notifications|explore|search|login|signup|pricing|enterprise|about|security|site|readme|team|pulls|issues|codespaces|organizations|users|new|account|dashboard|stars|watching|join';
 const SC_RESERVED = 'discover|stream|search|you|upload|feed|charts|pages|settings|messages|notifications|people|terms-of-use|mobile|pro|imprint|jobs|creators|artists|signin|logout|tags|popular|connect';
 const SITES = {
@@ -86,19 +75,14 @@ const SITES = {
         ['pin', /^pinterest\.com\/pin\/\d+/],
         ['user', /^pinterest\.com\/(?!(?:pin|search|ideas|today|settings|business|explore|login|news_hub|categories|videos|_|resource|homefeed|create|me)(?=$|[/?]))[\w.-]+(?=$|[?])/],
     ] },
-    'civitai.com': { media: true, item: '.mantine-Card-root, article', links: [
-        ['model', /^civitai\.com\/models\/\d+/],
-        ['post', /^civitai\.com\/(?:images|posts)\/\d+/],
-        ['user', /^civitai\.com\/user\/([\w.-]+)(?=$|[/?])/, { key: m => `civitai.com/user/${m[1]}` }],
-    ] },
 };
-const ALIAS = { 'twitter.com': 'x.com', 'civitai.red': 'civitai.com' };
+const ALIAS = { 'twitter.com': 'x.com' };
 // Keys of these types are lowercased: the sites treat names case-insensitively. Post and video ids keep case.
 const NOCASE = new Set(['user', 'community', 'repo']);
 // Default effects by tag name. A tag's own effect setting on the tags page overrides these.
 const BUILTIN_FX = { star: 'star', '★': 'star', dim: 'dim', ignore: 'dim', clickbait: 'dim', promotion: 'dim', sb: 'dim', hide: 'hide', block: 'hide' };
 const FX_ICON = { star: '★', dim: '◐', hide: '⊘' };
-const TYPE_ICON = { user: '@', post: '¶', video: '▶', repo: '⎇', community: '#', track: '♪', pin: '◆', model: '◇', link: '↗', page: '▣' };
+const TYPE_ICON = { user: '@', post: '¶', video: '▶', repo: '⎇', community: '#', track: '♪', pin: '◆', link: '↗', page: '▣' };
 const DELETED = '._DELETED_'; // utags marks removed entries with this tag; skipped on import
 const TRACKING = /^(?:utm_|fbclid$|gclid$|si$|igsh$|ref_src$)/;
 
@@ -726,7 +710,7 @@ function setShowHidden(on) {
 
 // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
 // Identical copies in mark, flush, hoard, pace and lance: change all five together.
-// Slots, 64px apart around the middle: flush -1 | mark, pace, lance 0 | hoard 1.
+// Slots, 64px apart around the middle: flush -1 | mark 0, on every site | hoard, pace, lance 1, never on one site together.
 // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
 // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
 const SIDE_PILL_CSS = `

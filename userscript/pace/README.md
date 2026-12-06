@@ -3,7 +3,7 @@ pace
 one pace player userscript | onepace.net watch page as one list and player | intro, outro skip | autonext | watched marks
 
 onepace.net/en/watch
-page hidden behind the player | tab title one piece, held against the router | settings show the page | pace pill right edge, middle slot, on the page brings the player back, none in the player
+page hidden behind the player | tab title one piece, held against the router | settings show the page | pace pill right edge, slot below mark's, on the page brings the player back, none in the player
 header | ☰ far left hides the list | watched of all episodes | up next, click plays it | pace far right opens settings
 list | arcs only, watched count right of each arc | one arc open at a time | playing arc opens at the top, white bar | ✓ right of a watched episode, click or right-click toggles, hover shows it on the rest | rows are buttons, tab reaches them
 player | streams the episode's pixeldrain file from a pixeldrain.net/pace frame over the page | prev, -10s, +10s, next centred under it, tooltips name the episode | download far right, on the cdn.pixeldrain.eu.cc mirror once the daily cap is spent

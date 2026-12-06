@@ -1,7 +1,7 @@
 mark
 
 tag users, posts, videos, communities and links | colours | notes | per-tag hide, dim or star | tags page | shared tags for flush and hoard
-x | reddit | github | youtube | instagram | hacker news | soundcloud | pinterest | civitai
+every site | link rules for x | reddit | github | youtube | instagram | hacker news | soundcloud | pinterest
 
 usage
 hover a link | tag button beside it | or press t
@@ -34,7 +34,7 @@ a post inherits effects from its user or community | reddit sub | github repo an
 keys
 user, community and repo keys lowercase | post and video ids keep case
 youtube watch, shorts, youtu.be share one video key | twitter.com folds into x.com
-civitai.red into civitai.com | regional pinterest into pinterest.com
+regional pinterest into pinterest.com
 tracking params dropped | utm_* fbclid gclid si igsh ref_src
 tags from one site show on links to it from another | a github repo on hacker news
 
@@ -59,7 +59,7 @@ sent 2 s after a save | only changed docs | failed ones retried on the next save
 
 gotchas
 shadow root stays open | vimium and page hotkeys read the focused field through it | closed swallows typed letters
-text links only | avatars and thumbnails skipped | pinterest, civitai also take image links
+text links only | avatars and thumbnails skipped | pinterest also takes image links
 x users tagged from @handle links only
 item selectors are each site's markup | a redesign breaks effects there, chips keep working
 
