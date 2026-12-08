@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.16
+// @version      2.17
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -50,7 +50,8 @@ const SITES = {
         ['repo', new RegExp(`^github\\.com\\/(?!(?:${GH_RESERVED})\\/)([\\w-]+)\\/[\\w.-]+(?=$|[?])`), { up: m => `github.com/${m[1]}` }],
         ['user', new RegExp(`^github\\.com\\/(?!(?:${GH_RESERVED})(?=$|[?]))[\\w-]+(?=$|[?])`)],
     ] },
-    'youtube.com': { after: (a) => a.closest('h3') || a,
+    // comments: no chips, only the commenter's tags act on the thread; timestamp links would carry the watched video's tags
+    'youtube.com': { after: (a) => a.closest('h3') || a, bare: 'ytd-comments, ytd-comment-thread-renderer',
         head: '#title h1.ytd-watch-metadata, ytd-reel-video-renderer[is-active] h2.title, yt-page-header-renderer h1, #inner-header-container #container.ytd-channel-name #text',
         item: 'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, yt-lockup-view-model, ytd-comment-thread-renderer, ytd-channel-renderer, ytd-playlist-renderer', links: [
         ['video', /^youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]{11})/, { key: m => `youtube.com/watch?v=${m[1]}` }],
@@ -391,7 +392,9 @@ function scan() {
     for (const a of document.querySelectorAll('a[href]')) {
         const i = linkInfo(a);
         if (!i.m) continue;
-        const own = chipsAt(site.after ? site.after(a) : a, i, i.m.key, () => edit(a));
+        const bare = site.bare && a.closest(site.bare);
+        if (bare && i.m.type !== 'user') continue;
+        const own = bare ? tagsOf(i.m.key) : chipsAt(site.after ? site.after(a) : a, i, i.m.key, () => edit(a));
         const fx = effectsOf(i.m.up ? [...own, ...tagsOf(i.m.up)] : own);
         if (!fx.length) continue;
         const item = (typeof site.item === 'function' ? site.item(a) : site.item && a.closest(site.item)) || a;
