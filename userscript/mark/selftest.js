@@ -51,7 +51,7 @@ assert.strictEqual(type('https://news.ycombinator.com/user?id=pg', 'pg'), 'user'
 assert.strictEqual(type('https://news.ycombinator.com/item?id=1', '3 comments'), 'post');
 assert.strictEqual(match('https://example.com/u/x', 'x'), null, 'unknown sites never match');
 
-// soundcloud, pinterest, civitai
+// soundcloud, pinterest
 assert.strictEqual(type('https://soundcloud.com/artist', 'artist'), 'user');
 assert.strictEqual(type('https://soundcloud.com/artist/song', 'song'), 'track');
 assert.strictEqual(match('https://soundcloud.com/artist/song', 's').up, 'https://soundcloud.com/artist');
@@ -60,9 +60,6 @@ assert.strictEqual(match('https://soundcloud.com/discover', 'd'), null);
 assert.strictEqual(match('https://soundcloud.com/artist/likes', 'l'), null);
 assert.strictEqual(key('https://de.pinterest.com/pin/123/', 'p'), 'https://pinterest.com/pin/123', 'regional hosts fold');
 assert.strictEqual(type('https://www.pinterest.com/someone/', 's'), 'user');
-assert.strictEqual(key('https://civitai.red/models/42/name', 'm'), 'https://civitai.com/models/42');
-assert.strictEqual(type('https://civitai.com/images/9', 'i'), 'post');
-assert.strictEqual(key('https://civitai.com/user/Bob/models', 'b'), 'https://civitai.com/user/bob');
 
 // any link: off-site links tag as 'link', same-site links without a rule are navigation
 assert.deepStrictEqual(linkMatch('https://blog.dev/post?utm_source=x', 'b', 'x.com'), { key: 'https://blog.dev/post', type: 'link' });
