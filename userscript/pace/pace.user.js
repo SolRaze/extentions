@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.32
+// @version      1.33
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -302,6 +302,7 @@ function onepace(arcs) {
     };
     const watched = get('watched', {}); // episode key -> 1
     const pos = get('pos', {}); // episode key -> resume seconds, dropped once watched
+    const refs = Object.values(INTROS).map((b64) => new Uint16Array(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer)); // opening fingerprints
     const variants = [...new Set(eps.flatMap((e) => Object.keys(e.src).map((l) => l.split(',')[0].trim())))];
 
     GM_addStyle(`
@@ -572,6 +573,7 @@ function onepace(arcs) {
     let ranges = null; // skip zones of the playing file, null until its chapters are read
     let chapters = [];
     let done = new Set(); // skip zones taken in the playing file
+    let hear = null; // opening matcher of the playing file while it has only the manual intro zone
 
     const paint = () => {
         for (const ep of eps) {
@@ -619,6 +621,7 @@ function onepace(arcs) {
         ranges = null;
         chapters = [];
         done = new Set();
+        hear = null;
         dl.href = `https://pixeldrain.net/api/file/${s.id}?download`;
         dl.dataset.id = s.id;
         overCap().then((o) => { over = o; });
@@ -630,7 +633,11 @@ function onepace(arcs) {
         if (cur !== i) return;
         chapters = chaps;
         const spans = SKIPS[ep.key + (s.label.includes(',') ? ' alt' : '')];
-        const apply = () => { ranges = skipRanges(chapters, video.duration, spans); paint(); };
+        const apply = () => {
+            ranges = skipRanges(chapters, video.duration, spans);
+            hear = refs.length && ranges[0]?.manual ? matcher(refs) : null;
+            paint();
+        };
         if (video.duration) apply();
         else video.addEventListener('loadedmetadata', apply, { once: true });
     }
@@ -659,8 +666,16 @@ function onepace(arcs) {
     video.addEventListener('ended', () => { finish(); if (opt.auto) play(cur + 1); });
 
     // Wheel over the video's outer 30% bands: left brightness, right volume up to 200%.
-    // Gain above 100% routes the element through Web Audio, wired only once boost is asked for.
-    let audio, gain, ovTimer;
+    // Gain above 100% routes the element through Web Audio, wired once boost or the opening match asks for it:
+    // element, analyser, gain, speakers. The analyser passes the sound through unchanged.
+    let audio, analyser, gain, ovTimer;
+    const wire = (a) => {
+        audio = a;
+        analyser = a.createAnalyser();
+        analyser.fftSize = WIN;
+        gain = a.createGain();
+        a.createMediaElementSource(video).connect(analyser).connect(gain).connect(a.destination);
+    };
     const overlay = (text) => {
         ov.textContent = text;
         ov.hidden = false;
@@ -688,16 +703,36 @@ function onepace(arcs) {
     const setVol = (next) => {
         video.volume = Math.min(100, next) / 100;
         if (next > 0) video.muted = false;
-        if (next > 100 && !gain) {
-            audio = new AudioContext();
-            gain = audio.createGain();
-            audio.createMediaElementSource(video).connect(gain).connect(audio.destination);
-        }
+        if (next > 100 && !gain) wire(new AudioContext());
         if (gain) { gain.gain.value = Math.max(1, next / 100); audio.resume(); }
         volText();
     };
     // A context created outside a user activation starts suspended and silences the element.
     video.addEventListener('play', () => audio?.resume());
+
+    // Openings by ear: while a file has only the manual intro zone and plays within its first LISTEN seconds,
+    // the analyser is polled and the matcher's zone replaces the manual one, so it auto skips like a chapter.
+    // The graph is wired for this only after a user activation, from a context that is already running, so
+    // the element is never routed into a suspended one. With no INTROS nothing here runs.
+    const LISTEN = 300;
+    const buf = new Float32Array(WIN);
+    let tried = false;
+    if (refs.length) setInterval(() => {
+        if (!hear || video.paused || video.currentTime > LISTEN) return;
+        if (!analyser) {
+            if (tried || !navigator.userActivation?.hasBeenActive) return;
+            tried = true;
+            const a = new AudioContext();
+            a.resume().then(() => (a.state === 'running' && !gain ? wire(a) : a.close()));
+            return;
+        }
+        analyser.getFloatTimeDomainData(buf);
+        const m = hear(video.currentTime, buf, audio.sampleRate);
+        if (!m) return;
+        hear = null;
+        ranges = [{ title: 'intro', start: m.start, end: Math.min(m.end, video.duration) }];
+        paint();
+    }, POLL * 1000);
 
     const volText = () => { volBtn.textContent = video.muted ? 'muted' : `vol ${Math.round(video.volume * 100 * (gain ? gain.gain.value : 1))}%`; };
     video.addEventListener('volumechange', volText);

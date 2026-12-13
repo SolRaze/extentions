@@ -21,6 +21,7 @@ variant | english subtitles, dub, dub with closed captions | alternate cuts togg
 resolution | 1080p, 720p, 480p | nearest carried one when missing
 skip | opening, ending, credits, preview chapters | once per file | seek back replays
 skip | no chapters: the episode's spans in `skips.json`, from One Pace's subtitle chapter marks | none listed, skip intro button only | waits for the chapter read
+skip by ear | no chapters, no spans: first 5 min heard against opening fingerprints in `INTROS` | a match about 9 s into the song replaces the button with a skip zone | no fingerprints, nothing runs
 autonext | on skipped last chapter or end | toggle
 watched | past 90% or finished | first unwatched opens, or the last played
 narrow | under 800 px the list overlays and starts closed | picking an episode closes it
@@ -40,5 +41,6 @@ subtitle repo one-pace/one-pace-public-subtitles marks chapters as `chptr` comme
 no marks in any subtitle, skip intro button only | thriller bark to whole cake island, long ring long land, post-enies lobby
 skips.json | `python3 skips.py` rewrites it and the SKIPS line in pace.user.js | rerun after new releases
 intros | `node intros.js <name> <file> <start> <end>` adds one opening to the INTROS line in pace.user.js | ffmpeg decodes | clip from an episode with chapters or spans
+by ear | analyser in the volume boost graph, sound passes unchanged | wired after a user activation, from a running context | playing stream only, no extra reads
 
 selftest node selftest.js
