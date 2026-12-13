@@ -39,5 +39,6 @@ volume past 100% routes through web audio | needs the video loaded with crossori
 subtitle repo one-pace/one-pace-public-subtitles marks chapters as `chptr` comments | timed to the video, so every variant and resolution | english first, then any language, then Release/Final Subs
 no marks in any subtitle, skip intro button only | thriller bark to whole cake island, long ring long land, post-enies lobby
 skips.json | `python3 skips.py` rewrites it and the SKIPS line in pace.user.js | rerun after new releases
+intros | `node intros.js <name> <file> <start> <end>` adds one opening to the INTROS line in pace.user.js | ffmpeg decodes | clip from an episode with chapters or spans
 
 selftest node selftest.js
