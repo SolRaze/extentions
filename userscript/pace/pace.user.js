@@ -69,6 +69,135 @@ function skipRanges(chapters, duration, spans = []) {
         .filter((c) => SKIP.test(c.title.trim()));
 }
 
+// Openings by ear. Audio is polled every POLL seconds as WIN samples, and each poll's power is summed in
+// BANDS log-spaced bands from 300 to 3000 Hz. Polls are averaged per HOP-second bucket, and a frame is
+// the last FRAME buckets. Each bucket's 16-bit code holds the signs of how each step in log energy
+// between neighbouring bands changed from the frame LAG buckets before. The signs do not move with
+// volume. A frame quieter than a -70 dBFS sine, or one across a gap or seek, gives no code.
+const HOP = 0.2;
+const POLL = 0.04;
+const WIN = 2048;
+const BANDS = 17;
+const FRAME = 4;
+const LAG = 2;
+const FIRST = FRAME - 1 + LAG; // first bucket with a code
+const EDGES = Array.from({ length: BANDS + 1 }, (_, i) => 300 * 10 ** (i / BANDS));
+const QUIET = 1.5 * (WIN / 4) ** 2 * 1e-7;
+const HANN = Float64Array.from({ length: WIN }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / WIN));
+const REV = Uint16Array.from({ length: WIN }, (_, i) => {
+    let r = 0;
+    for (let b = 1; b < WIN; b <<= 1, i >>= 1) r = (r << 1) | (i & 1);
+    return r;
+});
+const COS = Float64Array.from({ length: WIN / 2 }, (_, i) => Math.cos((2 * Math.PI * i) / WIN));
+const SIN = Float64Array.from({ length: WIN / 2 }, (_, i) => -Math.sin((2 * Math.PI * i) / WIN));
+const ONES = Uint8Array.from({ length: 65536 }, (_, i) => { let n = 0; for (; i; i &= i - 1) n++; return n; });
+
+// Band powers of one poll's WIN samples: Hann window, radix-2 FFT.
+function bands(x, rate) {
+    const re = new Float64Array(WIN), im = new Float64Array(WIN);
+    for (let i = 0; i < WIN; i++) re[REV[i]] = x[i] * HANN[i];
+    for (let size = 2; size <= WIN; size <<= 1) {
+        const half = size >> 1, step = WIN / size;
+        for (let i = 0; i < WIN; i += size) {
+            for (let j = 0; j < half; j++) {
+                const k = i + j, l = k + half, c = COS[j * step], s = SIN[j * step];
+                const tr = re[l] * c - im[l] * s, ti = re[l] * s + im[l] * c;
+                re[l] = re[k] - tr; im[l] = im[k] - ti;
+                re[k] += tr; im[k] += ti;
+            }
+        }
+    }
+    const e = new Float64Array(BANDS);
+    for (let b = 0; b < BANDS; b++) {
+        for (let k = Math.ceil((EDGES[b] * WIN) / rate); k < (EDGES[b + 1] * WIN) / rate; k++) e[b] += re[k] ** 2 + im[k] ** 2;
+    }
+    return e;
+}
+
+// Bucket codes from polls: the returned function takes one poll's band powers at media time t and gives
+// { k, code } for bucket k once a poll lands in the bucket after it, else null.
+function framer() {
+    let k = NaN, sum = null, n = 0, buckets = [], frames = [];
+    return (t, e) => {
+        const j = Math.floor(t / HOP);
+        let out = null;
+        if (j !== k) {
+            if (n) {
+                buckets.push(sum.map((v) => v / n));
+                if (buckets.length > FRAME) buckets.shift();
+                let f = null;
+                if (buckets.length === FRAME) {
+                    const tot = Array.from({ length: BANDS }, (_, b) => buckets.reduce((a, m) => a + m[b], 0));
+                    if (tot.reduce((a, v) => a + v, 0) / FRAME >= QUIET) f = tot.map(Math.log);
+                }
+                frames.push(f);
+                if (frames.length > LAG + 1) frames.shift();
+                const a = frames.length === LAG + 1 && frames[0];
+                if (a && f) {
+                    let code = 0;
+                    for (let i = 0; i < BANDS - 1; i++) if (f[i] - f[i + 1] > a[i] - a[i + 1]) code |= 1 << i;
+                    out = { k, code };
+                }
+            }
+            if (j !== k + 1) { buckets = []; frames = []; }
+            k = j;
+            sum = new Float64Array(BANDS);
+            n = 0;
+        }
+        for (let b = 0; b < BANDS; b++) sum[b] += e[b];
+        n++;
+        return out;
+    };
+}
+
+// Codes of a clip polled on the POLL grid from its start: code i belongs to bucket i + FIRST, 0 where
+// that bucket has none.
+function fingerprint(pcm, rate) {
+    const poll = framer(), out = [];
+    for (let i = 0; (i + 0.5) * POLL * rate <= pcm.length; i++) {
+        const t = (i + 0.5) * POLL, end = Math.round(t * rate);
+        if (end < WIN) continue;
+        const f = poll(t, bands(pcm.subarray(end - WIN, end), rate));
+        if (f) out[f.k - FIRST] = f.code;
+    }
+    return Uint16Array.from(out, (c) => c || 0);
+}
+
+// Opening finder over the playing stream: the returned function takes polls of samples and, once the
+// last SPAN codes in a row differ from one place in one fingerprint in at most BER of their bits, and
+// do so at the same place for AGREE codes running, gives that opening's { start, end } in media seconds,
+// else null. A false skip costs more than a missed one.
+const SPAN = 40;
+const BER = 0.3;
+const AGREE = 3;
+function matcher(refs) {
+    const poll = framer(), win = [];
+    let last = NaN, hit = null, agree = 0;
+    return (t, x, rate) => {
+        const f = poll(t, bands(x, rate));
+        if (!f) return null;
+        if (f.k !== last + 1) win.length = 0;
+        last = f.k;
+        win.push(f.code);
+        if (win.length > SPAN) win.shift();
+        if (win.length < SPAN) return null;
+        let best = { bits: Math.floor(BER * 16 * SPAN) + 1 };
+        for (const ref of refs) {
+            for (let p = SPAN - 1; p < ref.length; p++) {
+                let bits = 0;
+                for (let i = 0, o = p - SPAN + 1; i < SPAN && bits < best.bits; i++) bits += ONES[win[i] ^ ref[o + i]];
+                if (bits < best.bits) best = { bits, ref, p };
+            }
+        }
+        if (!best.ref) { agree = 0; return null; }
+        const start = (f.k - best.p - FIRST) * HOP;
+        agree = hit && hit.ref === best.ref && Math.abs(hit.start - start) < HOP ? agree + 1 : 1;
+        hit = { ref: best.ref, start };
+        return agree >= AGREE ? { start: Math.max(start, 0), end: start + (best.ref.length + FIRST) * HOP } : null;
+    };
+}
+
 // Source for one episode. src maps a variant label ("English Dub, Extended Cut") to { res: fileId }.
 // Labels with the picked base variant win, a cut label only when alt is on; resolution falls back
 // to the nearest one carried.
@@ -157,7 +286,7 @@ function scrape(doc) {
     return arcs.filter((a) => a.eps.length);
 }
 
-if (typeof module !== 'undefined') module.exports = { parseChpl, skipRanges, pickSource, scrape, newer };
+if (typeof module !== 'undefined') module.exports = { parseChpl, skipRanges, pickSource, scrape, newer, fingerprint, matcher, POLL, WIN, SPAN };
 
 // onepace.net watch page: the page hidden behind a list and player built from its own links.
 function onepace(arcs) {

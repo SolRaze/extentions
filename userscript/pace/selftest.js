@@ -56,4 +56,63 @@ assert.strictEqual(newer('1.10', '1.9'), true);
 assert.strictEqual(newer('1.2', '1.2'), false);
 assert.strictEqual(newer('1.2', '1.2.1'), false);
 
+// Openings by ear, on generated music: a song is notes every 0.25 s with harmonics, a bass line and noise hits
+// on the beat, from a seed. The fingerprint is taken clean at 48 kHz, the stream plays at 44.1 kHz with white
+// noise 10 dB under the music, volume down to 30% and halved again partway, polled at jittered times.
+const { fingerprint, matcher, POLL, WIN, SPAN } = require('./pace.user.js');
+const rng = (seed) => () => { // mulberry32
+    let t = (seed = (seed + 0x6d2b79f5) | 0);
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+};
+const song = (seed) => {
+    const r = rng(seed), notes = Array.from({ length: 400 }, () => [220 * 2 ** (Math.floor(r() * 24) / 12), 55 * 2 ** (Math.floor(r() * 12) / 12), r()]);
+    return (t) => {
+        const [f, , hit] = notes[Math.floor(t * 4) % 400], bass = notes[Math.floor(t) % 400][1], u = (t * 4) % 1, beat = (t * 2) % 1;
+        let v = 0;
+        for (let h = 1; h <= 4; h++) v += Math.sin(2 * Math.PI * f * h * t) / h;
+        v = 0.3 * Math.exp(-3 * u) * v + 0.2 * Math.sin(2 * Math.PI * bass * t);
+        return beat < 0.05 ? v + 0.3 * (hit * 2 - 1) * Math.sin(t * 9999) * (1 - beat / 0.05) : v;
+    };
+};
+// parts: [song, seconds, gain], played one after another
+const render = (rate, parts, snr = Infinity, seed = 1) => {
+    const r = rng(seed), out = new Float32Array(Math.round(parts.reduce((a, p) => a + p[1], 0) * rate));
+    let i = 0, power = 0;
+    for (const [fn, secs, g] of parts) for (let n = 0; n < Math.round(secs * rate); n++, i++) out[i] = g * fn(n / rate);
+    for (const v of out) power += v * v;
+    const noise = Math.sqrt((3 * power) / out.length / 10 ** (snr / 10));
+    for (let n = 0; n < out.length; n++) out[n] += noise * (r() * 2 - 1);
+    return out;
+};
+// first match while playing pcm from the start, polled every POLL seconds give or take half
+const listen = (refs, pcm, rate, seed) => {
+    const hear = matcher(refs), r = rng(seed);
+    for (let t = 0.05; t * rate < pcm.length; t += POLL * (0.5 + r())) {
+        const end = Math.round(t * rate);
+        const m = end >= WIN && hear(t, pcm.subarray(end - WIN, end), rate);
+        if (m) return { at: t, ...m };
+    }
+    return null;
+};
+const opening = song(1), other = song(2), third = song(3);
+const ref = fingerprint(render(48000, [[opening, 30, 1]]), 48000);
+assert.ok(ref.length > SPAN && ref.length < 150, `30 s gives ${ref.length} codes`);
+for (const seed of [11, 12, 13]) {
+    const at = 5 + rng(seed)() * 20; // random offset, off the bucket grid
+    const pcm = render(44100, [[other, at, 0.3], [opening, 12, 0.3], [(t) => opening(t + 12), 18, 0.15], [third, 10, 0.15]], 10, seed);
+    const m = listen([ref], pcm, 44100, seed);
+    assert.ok(m, `opening at ${at.toFixed(2)} s matched`);
+    assert.ok(Math.abs(m.start - at) <= 0.3, `start ${m.start.toFixed(2)} for ${at.toFixed(2)}`);
+    assert.ok(m.end <= at + 30 + 0.1 && m.end >= at + 30 - 0.5, `end ${m.end.toFixed(2)} for ${(at + 30).toFixed(2)}`);
+    assert.ok(m.at < at + 12, `matched ${(m.at - at).toFixed(1)} s into the opening`);
+}
+// other music, noise alone and silence never match
+assert.strictEqual(listen([ref], render(44100, [[other, 40, 0.3], [third, 40, 1]], 10, 7), 44100, 7), null);
+assert.strictEqual(listen([ref], render(44100, [[() => 0, 20, 1]], 0, 8), 44100, 8), null);
+assert.strictEqual(listen([ref], new Float32Array(44100 * 20), 44100, 9), null);
+// no fingerprints, no match
+assert.strictEqual(listen([], render(44100, [[opening, 30, 1]]), 44100, 10), null);
+
 console.log('ok');
