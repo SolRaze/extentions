@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.36
+// @version      1.37
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -641,7 +641,7 @@ function main() {
         opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
     button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
     button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #fff; }
+    button[aria-expanded="true"] { color: #fff; font-weight: 700; }
     button:active { transform: scale(.97); }
     @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     `;
