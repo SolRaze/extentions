@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lance
 // @namespace    https://github.com/SolRaze/extentions/blob/main/userscript/lance
-// @version      2.1
+// @version      2.2
 // @description  chat export, usage and context pies, enter-as-newline on claude, deepseek, venice and brave ask
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -259,7 +259,7 @@ else (function () {
         opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
     button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
     button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #fff; }
+    button[aria-expanded="true"] { color: #fff; font-weight: 700; }
     button:active { transform: scale(.97); }
     @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     `;

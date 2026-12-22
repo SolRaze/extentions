@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         flush
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/flush
-// @version      1.19
+// @version      1.20
 // @description  decluttered youtube, a switch per hidden element | members only, paid and promo content hidden | seek buttons and keys, miniplayer, gestures, sponsorblock, cpu tamer, playlists tagged in mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -597,7 +597,7 @@ button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); 
     opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
 button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
 button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #fff; }
+button[aria-expanded="true"] { color: #fff; font-weight: 700; }
 button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 `;
