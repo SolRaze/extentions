@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.32
+// @version      1.34
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -496,7 +496,51 @@ function markDiff(items, colNames, own, sent) {
     return { add, rm, next };
 }
 
-if (typeof module !== 'undefined') module.exports = { expired, newer, extOf, normalize, record, renameFolders, sidecar, sidecarPath, hash, sortItems, filterItems, safe, relPath, dirsOf, dirsHave, buildIndex, forget, queueEdit, markDiff };
+// Own tag edits the tag store has not taken yet, per post as {add, rm}. A later edit undoes an earlier one.
+function noteEdit(unsent, code, before, after) {
+    const e = unsent[code] || { add: [], rm: [] };
+    const plus = after.filter(t => !before.includes(t)), minus = before.filter(t => !after.includes(t));
+    unsent[code] = {
+        add: [...new Set([...e.add.filter(t => !minus.includes(t)), ...plus])],
+        rm: [...new Set([...e.rm.filter(t => !plus.includes(t)), ...minus])],
+    };
+}
+// Store docs by code merged with the local tags. The store wins, with unsent edits on top. A removal leaves a doc
+// with empty tags, so a post with no doc was never sent and keeps its local tags. push lists the codes to send.
+function mergeTags(docs, local, unsent) {
+    const tags = {}, push = [];
+    for (const c of new Set([...Object.keys(docs), ...Object.keys(local), ...Object.keys(unsent)])) {
+        const e = unsent[c], had = docs[c] ? docs[c].tags || [] : local[c] || [];
+        const t = e ? [...new Set([...had.filter(x => !e.rm.includes(x)), ...e.add])] : had;
+        if (t.length) tags[c] = t;
+        if (e || (!docs[c] && t.length)) push.push(c);
+    }
+    return { tags, push };
+}
+
+// The light export the Hoard space imports: the database shape of index.html, cut to post codes,
+// collection ids with names, and own tags keyed by code as hoard.tags is. Built field by field, so
+// media, captions, users and paths cannot ride along. snapshot is the local day of the refresh.
+function lightExport(lib, colName, tags) {
+    const day = new Date(lib.at), two = (n) => String(n).padStart(2, '0');
+    const seen = new Map(), own = {};
+    for (const it of lib.items) if (it.code) seen.set(it.code, [...new Set([...(seen.get(it.code) || []), ...it.cols])]);
+    const posts = [...seen].map(([code, cols]) => ({ code, cols }));
+    for (const { code } of posts) if (tags[code]?.length) own[code] = [...tags[code]];
+    const cols = [...new Set(posts.flatMap(p => p.cols))].map(id => ({ id, name: colName(id) }));
+    return {
+        format: 'hoard-light', version: 1, at: lib.at,
+        snapshot: `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}`,
+        counts: {
+            posts: posts.length, collections: cols.length,
+            memberships: posts.reduce((n, p) => n + p.cols.length, 0), tagged: Object.keys(own).length,
+            unnamed: cols.filter(c => /^(collection )?\d+$/.test(c.name)).length,
+        },
+        cols, posts, tags: own,
+    };
+}
+
+if (typeof module !== 'undefined') module.exports = { noteEdit, mergeTags, lightExport, expired, newer, extOf, normalize, record, renameFolders, sidecar, sidecarPath, hash, sortItems, filterItems, safe, relPath, dirsOf, dirsHave, buildIndex, forget, queueEdit, markDiff };
 else main();
 
 function main() {
@@ -580,10 +624,40 @@ function main() {
         #hoard-view a { color: #8ab4ff; }
         #hoard-view .x { position: fixed; top: 12px; right: 16px; z-index: 1; background: #1a1a1d; color: #ddd; border: 1px solid #333;
                          border-radius: 50%; width: 32px; height: 32px; font: 16px system-ui; cursor: pointer; }
-        #hoard-pill { position: fixed; right: 0; top: calc(50% + 30px); z-index: 2147482999; background: #1a1a1d; color: #ddd;
-                      border: 1px solid #555; border-right: 0; border-radius: 8px 0 0 8px; padding: 8px 3px; font: 12px system-ui; cursor: pointer;
-                      writing-mode: vertical-rl; }
     `);
+
+    // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
+    // Identical copies in mark, flush, hoard, pace and lance: change all five together.
+    // Slots, 64px apart around the middle: flush -1 | mark 0, on every site | hoard, pace, lance 1, never on one site together.
+    // mark shares youtube with flush and instagram with hoard; pace and lance run where no other pill does.
+    // Mounted on <html>, outside any fullscreen element, so fullscreen hides it.
+    const SIDE_PILL_CSS = `
+    :host { all: initial; }
+    button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); z-index: 2147482999; box-sizing: border-box;
+        width: 24px; height: 56px; margin: 0; padding: 0; display: grid; place-items: center; writing-mode: vertical-rl;
+        background: #1a1a1d; color: #d4d4d8; border: 1px solid #ffffff24; border-right: 0; border-radius: 8px 0 0 8px;
+        font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
+        opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
+    button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
+    button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
+    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+    button:active { transform: scale(.97); }
+    @media (prefers-reduced-motion: reduce) { button { transition: none; } }
+    `;
+    function sidePill(id, label, slot, title, onclick) {
+        const host = document.createElement('div');
+        host.id = id;
+        const root = host.attachShadow({ mode: 'closed' });
+        const style = document.createElement('style');
+        style.textContent = SIDE_PILL_CSS;
+        const btn = Object.assign(document.createElement('button'), { type: 'button', textContent: label, title, onclick });
+        btn.setAttribute('aria-label', title);
+        btn.setAttribute('aria-expanded', 'false');
+        btn.style.setProperty('--slot', slot);
+        root.append(style, btn);
+        document.documentElement.append(host);
+        return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+    }
 
     const h = (tag, props = {}, ...kids) => {
         const el = Object.assign(document.createElement(tag), props);
@@ -666,13 +740,14 @@ function main() {
             h('div', { className: 'group filters' }, colSel, typeSel, sortSel, search),
             h('div', { className: 'group tools' },
                 h('button', { textContent: 'sync to disk', title: 'download every post not on disk yet', onclick: () => run(sync) }),
+                h('button', { textContent: 'export', title: 'save posts, collections and tags as one json, no media', onclick: () => run(exportLight) }),
                 h('button', { textContent: 'log', title: 'write Downloads/reference/hoard-log.json', onclick: () => saveLog().then(() => status('log written to reference/hoard-log.json')) }),
                 updateBtn,
                 h('button', { textContent: '✕', title: 'close (esc)', onclick: close })),
             statusEl, selBar),
         body);
-    document.body.append(root, viewer,
-        h('button', { id: 'hoard-pill', textContent: 'hoard', onclick: open }));
+    document.body.append(root, viewer);
+    const pill = sidePill('hoard-pill', 'hoard', 1, 'open hoard', () => root.hidden ? open() : close());
 
     let busy = false;
     async function run(task) {
@@ -830,6 +905,18 @@ function main() {
     // A Blob, not a data: URL: Chromium drops URLs over 2 MB, which the inlined index.html passes.
     const save = (text, type, name) => gmDownload(new Blob([text], { type }), name);
 
+    // A half pulled library would read as posts missing from their collections, so it is refused.
+    // Saved beside reference/, not in it: publish moves every file in there to knave.
+    async function exportLight() {
+        if (!lib?.items?.length) return status('nothing to export, refresh first');
+        if (lib.next) return status(`library half pulled at ${lib.items.length} posts, refresh to finish it, then export`);
+        const d = lightExport(lib, colName, tags), n = d.counts, text = JSON.stringify(d);
+        const name = `hoard-export-${d.snapshot}.json`;
+        await save(text, 'application/json', name);
+        status(`${name} saved · ${n.posts} posts · ${n.collections} collections · ${n.memberships} memberships · ${n.tagged} tagged · ${(text.length / 1e6).toFixed(1)} MB · data from ${new Date(lib.at).toLocaleString()}, refresh for newer`
+            + (n.unnamed ? ` · ${n.unnamed} collections have no name: refresh from instagram.com/<you>/saved/ and export again` : ''));
+    }
+
     // GM_download never calls back when the download is blocked outright (extension not whitelisted,
     // download mode not browser api), so a hard timeout turns that into a visible failure.
     const gmDownload = (url, name) => new Promise((ok, reject) => {
@@ -943,8 +1030,8 @@ function main() {
 
     // Own tags by post code. With a tag store set (tampermonkey menu), a couchdb database url, open to
     // anonymous read/write and reached only over the tailnet, each lives there as {_id: 'ig:<code>', tags}, the docs the hoard app
-    // reads; else in tampermonkey storage `hoard.tags`.
-    const TAGS_KEY = 'hoard.tags', STORE_KEY = 'hoard.store';
+    // reads; else in tampermonkey storage `hoard.tags`. Edits it has not taken wait in `hoard.unsent`.
+    const TAGS_KEY = 'hoard.tags', STORE_KEY = 'hoard.store', UNSENT_KEY = 'hoard.unsent';
     let tags = GM_getValue(TAGS_KEY, {});
     const docs = {};  // couch docs by code, held for their _rev
     function couch(method, path, body) {
@@ -961,17 +1048,38 @@ function main() {
         if (!GM_getValue(STORE_KEY, '')) return;
         const k = (s) => encodeURIComponent(JSON.stringify(s));
         const d = await couch('GET', `_all_docs?include_docs=true&startkey=${k('ig:')}&endkey=${k('ig:￰')}`);
-        tags = {};
-        for (const row of d.rows) if (row.doc) { const c = row.id.slice(3); docs[c] = row.doc; if (row.doc.tags?.length) tags[c] = row.doc.tags; }
+        for (const row of d.rows) if (row.doc) docs[row.id.slice(3)] = row.doc;
+        const m = mergeTags(docs, tags, GM_getValue(UNSENT_KEY, {}));
+        tags = m.tags;
         GM_setValue(TAGS_KEY, tags);
+        const bad = await push(m.push);
+        if (bad) throw new Error(`${bad} posts not taken, sent again on the next load`);
     }
     async function retag(codes, fn) {
-        for (const c of codes) { const t = [...new Set(fn(tags[c] || []))]; if (t.length) tags[c] = t; else delete tags[c]; }
+        const unsent = GM_getValue(UNSENT_KEY, {});
+        for (const c of codes) {
+            const was = tags[c] || [], t = [...new Set(fn(was))];
+            noteEdit(unsent, c, was, t);
+            if (t.length) tags[c] = t; else delete tags[c];
+        }
+        GM_setValue(UNSENT_KEY, unsent);
         GM_setValue(TAGS_KEY, tags);
-        if (!GM_getValue(STORE_KEY, '')) return 0;
+        return GM_getValue(STORE_KEY, '') ? push(codes) : 0;
+    }
+    // Writes the tags of codes to the store and returns how many it refused. An edit made meanwhile stays unsent.
+    async function push(codes) {
+        if (!codes.length) return 0;
+        const sent = GM_getValue(UNSENT_KEY, {});
         const body = codes.map(c => ({ ...(docs[c] || { _id: 'ig:' + c }), tags: tags[c] || [] }));
         const res = await couch('POST', '_bulk_docs', { docs: body });
-        res.forEach((r, i) => { if (r.ok) docs[codes[i]] = { ...body[i], _rev: r.rev }; });
+        const unsent = GM_getValue(UNSENT_KEY, {});
+        res.forEach((r, i) => {
+            const c = codes[i];
+            if (!r.ok) return;
+            docs[c] = { ...body[i], _rev: r.rev };
+            if (JSON.stringify(unsent[c]) === JSON.stringify(sent[c])) delete unsent[c];
+        });
+        GM_setValue(UNSENT_KEY, unsent);
         return res.filter(r => !r.ok).length;
     }
     // Collections and own tags to mark through its page bridge (mark:add, mark:remove in mark.user.js).
@@ -1003,7 +1111,7 @@ function main() {
         try {
             const bad = await retag([...sel], t => [...t.filter(x => !rm.includes(x)), ...add]);
             render();
-            status(`${sel.size} posts tagged${bad ? ` · ${bad} not written to the tag store, reload and retry` : ''}`);
+            status(`${sel.size} posts tagged${bad ? ` · ${bad} not written to the tag store, sent again on the next load` : ''}`);
         } catch (e) { render(); status('tags kept here, not in the tag store: ' + e.message); }
     }
 
@@ -1035,15 +1143,21 @@ function main() {
     // Sends the queue, PAGE_DELAY apart, 50 posts a call. Instagram can answer ok to an edit it
     // ignores, so each touched post's own saved_collection_ids is read back: an edit it does not
     // show goes back on the queue. A post whose info carries no ids stays as sent, unconfirmed.
+    // A post outside the library has no media id to send: its edits stay on the queue.
     async function apply() {
         if (!lib) throw new Error('refresh first');
         const q = GM_getValue(QUEUE_KEY, {}), items = byCode(), names = GM_getValue(NAMES_KEY, {});
-        const pk = (c) => items.get(c)?.id.split('_')[0];
-        const ids = (cs) => JSON.stringify(cs.map(pk).filter(Boolean));
+        const pk = (c) => items.get(c).id.split('_')[0];
+        const ids = (cs) => JSON.stringify(cs.map(pk));
         const sent = [];
-        let n = 0;
-        for (const [key, e] of Object.entries(q)) {
+        let n = 0, unknown = 0;
+        for (const [key, all] of Object.entries(q)) {
             let col = key;
+            const e = { add: all.add.filter(c => items.has(c)), rm: all.rm.filter(c => items.has(c)) };
+            const left = { add: all.add.filter(c => !items.has(c)), rm: all.rm.filter(c => !items.has(c)) };
+            const over = left.add.length + left.rm.length;
+            unknown += over;
+            if (!e.add.length && !e.rm.length) continue;
             if (key.startsWith('new:')) {
                 status(`creating ${key.slice(4)}`);
                 const r = await api('collections/create/', { name: key.slice(4), added_media_ids: ids(e.add), module_name: 'feed_saved_add_to_collection' });
@@ -1061,10 +1175,11 @@ function main() {
             sent.push([col, e]);
             n += e.add.length + e.rm.length;
             delete q[key];
+            if (over) q[col] = left;
             GM_setValue(QUEUE_KEY, q);
             log('collection edit', { col, add: e.add.length, rm: e.rm.length });
         }
-        const touched = [...new Set(sent.flatMap(([, e]) => [...e.add, ...e.rm]))].filter(c => items.has(c));
+        const touched = [...new Set(sent.flatMap(([, e]) => [...e.add, ...e.rm]))];
         let i = 0, unsure = 0;
         for (const c of touched) {
             status(`checking ${++i}/${touched.length}`);
@@ -1075,7 +1190,7 @@ function main() {
         }
         let missed = 0;
         for (const [col, e] of sent) for (const [add, cs] of [[true, e.add], [false, e.rm]]) {
-            const bad = cs.filter(c => items.has(c) && !items.get(c).unsure && items.get(c).cols.includes(col) !== add);
+            const bad = cs.filter(c => !items.get(c).unsure && items.get(c).cols.includes(col) !== add);
             if (bad.length) { queueEdit(q, col, bad, add); missed += bad.length; }
         }
         touched.forEach(c => delete items.get(c).unsure);
@@ -1084,18 +1199,20 @@ function main() {
         lib.cols = cols.map(id => ({ id, name: names[id] || 'collection ' + id }));
         GM_setValue(LIB_KEY, lib);
         render();
-        log('apply end', { sent: n, missed, unsure });
-        status(`${n - missed - unsure} edits confirmed${missed ? ` · ${missed} not taken by instagram, back on the queue` : ''}${unsure ? ` · ${unsure} unconfirmed` : ''}`);
+        log('apply end', { sent: n, missed, unsure, unknown });
+        status(`${n - missed - unsure} edits confirmed${missed ? ` · ${missed} not taken by instagram, back on the queue` : ''}${unsure ? ` · ${unsure} unconfirmed` : ''}${unknown ? ` · ${unknown} not in the library, still queued` : ''}`);
     }
 
     function open() {
-        if (!open.checked) { open.checked = true; checkUpdate(); loadTags().then(render, e => status('tag store: ' + e.message)); }
+        if (!open.checked) { open.checked = true; checkUpdate(); loadTags().then(render, e => { render(); status('tag store: ' + e.message); }); }
         root.hidden = false;
+        pill.open(true);
         document.documentElement.style.overflow = 'hidden';
         render();
     }
     function close() {
         root.hidden = true;
+        pill.open(false);
         viewer.hidden = true;
         document.documentElement.style.overflow = '';
     }
@@ -1136,6 +1253,6 @@ function main() {
         GM_setValue(ARC_KEY, arc);
         log('forget', { n });
         open();
-        status(`${n} posts forgotten · refresh downloads them again`);
+        status(`${n} posts forgotten · sync downloads them again`);
     });
 }

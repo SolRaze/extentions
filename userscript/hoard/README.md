@@ -12,8 +12,7 @@ collection renamed on instagram = renamed in the archive | no redownload | tidy.
 tampermonkey menu forget posts | paste post codes or urls | dropped from the archive | sync downloads them again
 tab title reads saved on every instagram page
 hide view on by default | 58 instagram selectors in HIDE | tampermonkey menu hide elements on/off | choice kept | separate from ublock, an element ublock hides stays hidden either way
-instagram page clutter is hidden by flush | per element switches there
-bar | refresh, select, apply, discard left | filters middle | sync to disk, log, update, ✕ right | status, then selection bar full width below | narrow window puts filters on their own row
+bar | refresh, select, apply, discard left | filters middle | sync to disk, export, log, update, ✕ right | status, then selection bar full width below | narrow window puts filters on their own row
 update button checks greasyfork | panel open checks once, label shows the new version | click opens tampermonkey's install page | reload instagram after
 in-tab library covers the rest of instagram | filter collection or #tag | type | user, caption or tag | sort saved | newest | oldest | user
 
@@ -27,6 +26,7 @@ tags
 tag on the selection | space separated | -tag removes | own tags, never sent to instagram
 tampermonkey menu tag store | couchdb database url, no login, the db open to the tailnet only | tags kept as docs `ig:<code>` {tags} | loaded on panel open
 no tag store = tampermonkey storage `hoard.tags`
+tag store down = edits kept in `hoard.unsent`, sent on the next load | posts the store never had keep their local tags and go to it
 mark installed = named collections and own tags sent to it as post tags | removals follow | `hoard.marked` holds what it took
 
 collection edits
@@ -45,6 +45,14 @@ sidecar <user>_<code>.json beside the media in every folder the post sits in | r
 sidecar fields come from the cached library | refresh brings location, tags, audio for posts loaded before 1.6
 archive of what is on disk lives in tampermonkey storage `hoard.archive` | local paths, never cdn urls
 saved after every post | interrupted sync resumes | failures retry on next sync
+
+export
+export = Downloads/hoard-export-<snapshot>.json | posts, collections, own tags | no media, captions, users or paths | whole library, filters and selection ignored
+{format, version, at, snapshot, counts: {posts, collections, memberships, tagged, unnamed}, cols: [{id, name}], posts: [{code, cols: [id]}], tags: {code: [tag]}}
+reads the last refresh, not instagram | snapshot = local day that refresh finished | refresh first for newer
+unnamed = collections known by id only | refresh from instagram.com/<you>/saved/ learns the names
+half pulled library refused | refresh finishes it
+sits beside reference/, never inside | publish moves what is in there
 
 log
 every run, api retry, failed post and failed download logged | tampermonkey storage `hoard.log` | last 2000 entries | also in the console as [hoard]
