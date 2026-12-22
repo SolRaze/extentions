@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.35
+// @version      1.36
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -640,8 +640,8 @@ function main() {
         font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
         opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
     button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
-    button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
-    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #fff; }
     button:active { transform: scale(.97); }
     @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     `;
@@ -657,7 +657,7 @@ function main() {
         btn.style.setProperty('--slot', slot);
         root.append(style, btn);
         document.documentElement.append(host);
-        return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+        return { host, root, btn, open: (on) => { btn.setAttribute('aria-expanded', String(!!on)); host.toggleAttribute('data-open', !!on); } };
     }
 
     const h = (tag, props = {}, ...kids) => {
@@ -1219,7 +1219,8 @@ function main() {
     }
     // capture phase: Instagram's own handlers stop Escape before it bubbles to document
     window.addEventListener('keydown', e => {
-        if (e.key !== 'Escape' || root.hidden) return;
+        // mark's tags page and tag editor open over the library and close first
+        if (e.key !== 'Escape' || root.hidden || e.target.id === 'mark-ui' || document.querySelector('#mark-pill[data-open]')) return;
         e.stopPropagation();
         if (!viewer.hidden) viewer.hidden = true;
         else if (sel.size) { sel.clear(); render(); }
