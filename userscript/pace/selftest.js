@@ -1,7 +1,7 @@
 // Self-check for pace.user.js: chapter parsing, skip ranges, source picking and version compare.
 // Run: node selftest.js
 const assert = require('assert');
-const { parseChpl, skipRanges, pickSource, newer } = require('./pace.user.js');
+const { parseChpl, skipRanges, pickSource, fileId, newer } = require('./pace.user.js');
 
 // chpl v1 as muxed in One Pace files, behind padding as in a file tail
 const title = (s) => [s.length, ...Buffer.from(s)];
@@ -44,12 +44,17 @@ const src = {
     'English Subtitles, Extended Cut': { '720p': 'c' },
     'English Dub': { '720p': 'd' },
 };
-assert.deepStrictEqual(pickSource(src, 'English Subtitles', '1080p', false), { label: 'English Subtitles', res: '1080p', id: 'b' });
-assert.strictEqual(pickSource(src, 'English Subtitles', '720p', false).id, 'a', '720p missing: 480p is nearer than 1080p');
-assert.strictEqual(pickSource(src, 'English Subtitles', '480p', true).id, 'c', 'alternate cut preferred when on');
-assert.strictEqual(pickSource(src, 'English Dub', '1080p', true).id, 'd', 'no cut for this variant: plain one');
+assert.deepStrictEqual(pickSource(src, 'English Subtitles', '1080p', false), { label: 'English Subtitles', res: '1080p', link: 'b' });
+assert.strictEqual(pickSource(src, 'English Subtitles', '720p', false).link, 'a', '720p missing: 480p is nearer than 1080p');
+assert.strictEqual(pickSource(src, 'English Subtitles', '480p', true).link, 'c', 'alternate cut preferred when on');
+assert.strictEqual(pickSource(src, 'English Dub', '1080p', true).link, 'd', 'no cut for this variant: plain one');
 assert.strictEqual(pickSource(src, 'English Dub with Closed Captions', '480p', false).label, 'English Subtitles', 'variant missing: first label');
 assert.strictEqual(pickSource({}, 'English Dub', '720p', false), null);
+
+// fileId: only a pixeldrain file page counts
+assert.strictEqual(fileId('https://pixeldrain.net/u/cbjgKSRu'), 'cbjgKSRu');
+assert.strictEqual(fileId('https://onepace.net/go/romance-dawn-01?res=720'), undefined);
+assert.strictEqual(fileId(undefined), undefined);
 
 // newer: numeric per dotted part
 assert.strictEqual(newer('1.10', '1.9'), true);

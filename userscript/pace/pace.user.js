@@ -1,13 +1,13 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.33
+// @version      1.34
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
 // @supportURL   https://github.com/SolRaze/extentions/issues
 // @license      MIT
-// @match        https://onepace.net/*watch*
+// @match        https://onepace.net/*
 // @match        https://pixeldrain.net/pace
 // @run-at       document-start
 // @grant        GM_addStyle
@@ -17,6 +17,8 @@
 // @grant        GM_openInTab
 // @grant        GM_info
 // @connect      greasyfork.org
+// @connect      onepace.net
+// @connect      pixeldrain.net
 // @downloadURL https://update.greasyfork.org/scripts/598867/pace.user.js
 // @updateURL https://update.greasyfork.org/scripts/598867/pace.meta.js
 // ==/UserScript==
@@ -29,7 +31,7 @@ const RES = ['1080p', '720p', '480p'];
 // Skip spans per episode key, " alt" suffixed for the extended or alternate cut: [start, end] seconds,
 // an end left out runs to the file's end. Read from the chptr marks in One Pace's subtitle files,
 // which hold for every variant and resolution. Regenerate with `python3 skips.py`, which rewrites this line.
-const SKIPS = {"alabasta-01":[[0.0,109.9],[1404.3]],"alabasta-02":[[0.0,109.9],[1555.7]],"alabasta-03":[[0.0,109.9],[1442.7]],"alabasta-04":[[0.0,109.9]],"alabasta-10":[[0.0,109.9]],"alabasta-11":[[0.0,109.9]],"alabasta-12":[[0.0,109.9]],"alabasta-13":[[87.2,197.1]],"alabasta-14":[[0.0,109.9]],"alabasta-15":[[0.0,109.9]],"alabasta-16":[[0.0,109.9]],"alabasta-17":[[0.0,109.9]],"alabasta-18":[[0.0,109.9]],"alabasta-19":[[0.0,109.9]],"alabasta-20":[[0.0,109.9]],"alabasta-21":[[0.0,109.9]],"arlong-park-01":[[0.0,110.0],[1777.6]],"arlong-park-02":[[0.0,110.0],[1252.6]],"arlong-park-03":[[0.0,110.0],[1405.3]],"arlong-park-04":[[0.0,110.0]],"arlong-park-05":[[0.0,110.0],[1772.2]],"arlong-park-05 alt":[[0.0,110.0],[1814.3]],"arlong-park-06":[[0.0,110.0],[1489.5]],"arlong-park-07":[[0.0,110.0],[1549.1]],"arlong-park-08":[[135.0,245.1],[1730.9]],"arlong-park-09":[[0.0,110.0],[1169.9]],"arlong-park-10":[[0.0,110.0],[1265.8]],"arlong-park-10 alt":[[0.0,110.0],[1478.3]],"baratie-01":[[0.0,110.0],[1748.1]],"baratie-02":[[0.0,110.0],[1820.7]],"baratie-03":[[0.0,110.0],[2208.1]],"baratie-04":[[0.0,110.0],[1151.9]],"baratie-05":[[0.0,110.0],[1235.3]],"baratie-06":[[0.0,110.0],[1609.6]],"baratie-07":[[0.0,110.0],[1597.9]],"baratie-08":[[0.0,110.0],[1053.2]],"drum-island-01":[[0.0,109.9],[1697.1]],"drum-island-02":[[0.0,109.9]],"drum-island-03":[[0.0,109.9]],"drum-island-04":[[0.0,109.9]],"drum-island-05":[[0.0,109.9]],"drum-island-06":[[0.0,109.9]],"drum-island-07":[[0.0,109.9]],"drum-island-08":[[0.0,109.9]],"egghead-01":[[1403.3]],"egghead-02":[[1348.6]],"egghead-03":[[0.0,90.1],[1740.0]],"egghead-04":[[0.0,90.1],[1823.1]],"egghead-05":[[0.0,90.1],[1956.3]],"egghead-06":[[0.0,90.1],[1174.9]],"egghead-07":[[0.0,90.1],[1914.9]],"egghead-08":[[119.6,209.7],[2013.7]],"egghead-08 alt":[[119.6,209.7],[2237.7]],"egghead-09":[[31.1,121.1],[2087.8]],"egghead-10":[[0.0,90.1],[2077.9]],"egghead-11":[[39.8,129.9],[1807.9]],"egghead-12":[[0.0,90.1],[1629.8]],"egghead-13":[[0.0,90.1],[863.9]],"egghead-13 alt":[[36.9,127.0],[969.3]],"egghead-14":[[0.0,90.1],[2266.8]],"egghead-14 alt":[[186.9,277.0],[2453.8]],"egghead-15":[[0.0,90.1],[1818.0]],"egghead-16":[[0.0,90.1],[1399.5]],"egghead-17":[[302.6,392.7],[1131.0]],"egghead-18":[[53.9,144.0],[1986.0]],"egghead-19":[[0.0,90.1],[1768.8]],"egghead-19 alt":[[91.4,181.4],[1876.2]],"egghead-20":[[0.0,90.1],[1735.3]],"egghead-21":[[0.0,90.1],[1634.4]],"egghead-21 alt":[[0.0,90.1],[1995.7]],"enies-lobby-01":[[0.0,109.9],[1515.3]],"enies-lobby-02":[[0.0,109.9],[1184.5]],"enies-lobby-03":[[0.0,110.0],[1318.3]],"enies-lobby-04":[[0.0,110.0],[1460.1]],"enies-lobby-05":[[25.0,135.0],[1866.4]],"enies-lobby-06":[[0.0,110.0],[1267.7]],"enies-lobby-07":[[0.0,109.5],[1689.1]],"enies-lobby-08":[[0.0,110.0],[1863.6]],"enies-lobby-09":[[0.0,110.0],[1868.8]],"enies-lobby-10":[[0.0,109.9],[1269.0]],"enies-lobby-11":[[0.0,110.0]],"enies-lobby-12":[[0.0,109.8]],"enies-lobby-13":[[191.6,301.2]],"enies-lobby-14":[[0.0,109.9]],"enies-lobby-15":[[0.0,109.8]],"enies-lobby-16":[[0.0,109.9]],"enies-lobby-17":[[0.0,109.9]],"enies-lobby-18":[[0.0,109.9]],"fishman-island-01":[[0.0,113.2],[1775.1]],"fishman-island-02":[[0.0,113.2],[1640.8]],"fishman-island-03":[[0.0,113.2],[1566.2]],"gaimon-01":[[0.0,110.0],[1222.1]],"if-you-could-go-anywhere-the-adventures-of-the-straw-hats-01":[[0.0,98.8]],"jaya-01":[[34.3,143.6]],"jaya-02":[[0.0,109.7]],"jaya-03":[[0.0,109.7]],"jaya-04":[[0.0,109.7]],"jaya-05":[[0.0,109.7]],"jaya-06":[[0.0,109.7]],"jaya-07":[[0.0,109.7]],"jaya-08":[[0.0,109.7]],"little-garden-01":[[0.0,109.9],[1736.0]],"little-garden-02":[[0.0,109.9],[1594.5]],"little-garden-03":[[0.0,109.9],[1681.2]],"little-garden-04":[[0.0,109.9],[1989.4]],"little-garden-05":[[0.0,109.9],[1547.0]],"loguetown-01":[[0.0,110.0]],"loguetown-02":[[0.0,110.0]],"loguetown-03":[[0.0,110.0]],"one-piece-fan-letter-01":[[1352.2]],"orange-town-01":[[0.0,110.0],[1647.0]],"orange-town-02":[[0.0,110.0],[2145.6]],"orange-town-03":[[0.0,110.0],[1292.7]],"post-war-01":[[0.0,151.0]],"post-war-02":[[0.0,151.0]],"post-war-03":[[0.0,151.0]],"post-war-04":[[0.0,151.0]],"post-war-05":[[0.0,416.0]],"post-war-06":[[0.0,151.0]],"post-war-07":[[0.0,151.0]],"post-war-08":[[0.0,151.0]],"return-to-sabaody-01":[[142.3,255.5]],"return-to-sabaody-02":[[0.0,113.2]],"return-to-sabaody-03":[[0.0,122.9]],"reverse-mountain-01":[[0.0,109.9],[1212.2]],"reverse-mountain-02":[[0.0,109.9],[1956.3]],"reverse-mountain-02 alt":[[0.0,109.9],[1988.5]],"romance-dawn-01 alt":[[0.0,110.2]],"romance-dawn-02":[[0.0,110.2],[1189.5]],"romance-dawn-03":[[57.6,167.8],[1650.1]],"romance-dawn-04":[[0.0,110.0],[1012.7]],"skypiea-01":[[0.0,109.7]],"skypiea-02":[[0.0,109.7]],"skypiea-03":[[0.0,109.7]],"skypiea-04":[[0.0,109.7]],"skypiea-05":[[0.0,109.7]],"skypiea-06":[[0.0,109.7]],"skypiea-07":[[0.0,109.7]],"skypiea-08":[[0.0,109.6]],"skypiea-09":[[0.0,110.3]],"skypiea-10":[[0.0,110.7]],"skypiea-11":[[103.7,210.7]],"skypiea-12":[[0.0,109.8]],"skypiea-13":[[0.0,110.0]],"skypiea-14":[[0.0,110.0]],"skypiea-15":[[83.2,193.2]],"skypiea-16":[[0.0,109.6]],"skypiea-17":[[0.0,110.0],[1825.0]],"skypiea-18":[[0.0,110.0],[1953.0]],"skypiea-19":[[0.0,110.0],[1631.7]],"skypiea-20":[[0.0,110.0],[1355.0]],"skypiea-21":[[0.0,110.0],[1693.7]],"skypiea-22":[[0.0,110.0],[1904.3]],"skypiea-23":[[0.0,110.0],[1142.0]],"skypiea-24":[[0.0,110.0],[1122.7]],"skypiea-25":[[0.0,110.0],[1177.7]],"skypiea-25 alt":[[0.0,110.0],[1378.2]],"syrup-village-01":[[0.0,110.0],[1721.5]],"syrup-village-02":[[0.0,110.0],[1268.2]],"syrup-village-03":[[0.0,110.0],[1471.3]],"syrup-village-04":[[0.0,110.0],[1830.9]],"syrup-village-05":[[0.0,110.0],[1354.8]],"syrup-village-06":[[0.0,110.0],[974.2]],"syrup-village-07":[[0.0,110.0],[1087.3]],"the-adventures-of-buggys-crew-01":[[0.0,110.0],[1345.7]],"wano-02":[[0.0,101.5]],"wano-02 alt":[[0.0,101.5]],"wano-03":[[0.0,101.5]],"wano-04":[[0.0,101.5]],"wano-05":[[0.0,101.9]],"wano-06":[[0.0,101.9]],"wano-07":[[0.0,101.9]],"wano-08":[[0.0,101.9]],"wano-09":[[0.0,101.9]],"wano-10":[[0.0,101.9]],"wano-11":[[0.0,101.9]],"wano-12":[[0.0,101.9]],"wano-13":[[0.0,101.9]],"wano-14":[[225.0,326.6]],"wano-15":[[128.1,229.1]],"wano-16":[[100.9,202.0]],"wano-17":[[0.0,101.9]],"wano-18":[[30.3,131.4]],"wano-19":[[0.0,101.9]],"wano-20":[[0.0,101.9]],"wano-21":[[0.0,101.9]],"wano-22":[[0.0,101.9]],"wano-23":[[0.0,101.9]],"wano-24":[[0.0,102.1]],"wano-25":[[0.0,101.9]],"wano-26":[[0.0,101.9]],"wano-27":[[114.0,215.1]],"wano-28":[[0.0,101.9]],"wano-29":[[0.0,101.9]],"wano-30":[[56.7,158.6]],"wano-33":[[310.9,402.8]],"wano-34":[[0.0,91.9]],"wano-35":[[439.0,530.8]],"wano-36":[[0.0,91.9]],"wano-37":[[0.0,91.9]],"wano-38":[[0.0,91.9]],"wano-39":[[0.0,91.9]],"wano-40":[[0.0,91.9]],"wano-41":[[119.3,211.4]],"wano-42":[[0.0,91.9]],"wano-43":[[0.0,91.9]],"wano-44":[[142.9,234.6]],"wano-45":[[33.9,125.7]],"wano-46":[[0.0,91.9]],"wano-47":[[0.0,91.9]],"wano-48":[[0.0,91.9]],"wano-49":[[0.0,91.9]],"wano-49 alt":[[0.0,91.9]],"wano-50":[[0.0,91.9]],"wano-51":[[0.0,91.9]],"wano-52":[[0.0,91.9]],"wano-53":[[108.8,200.7]],"wano-54":[[0.0,91.9]],"wano-55":[[0.0,111.0]],"wano-55 alt":[[0.0,111.0]],"wano-56":[[0.0,90.0]],"wano-57":[[0.0,90.0]],"wano-58":[[0.0,90.0]],"wano-59":[[0.0,90.0]],"wano-60":[[217.0,307.1]],"wano-61":[[89.5,179.6]],"water-seven-01":[[0.0,110.1]],"water-seven-02":[[0.0,110.1]],"water-seven-03":[[0.0,110.1]],"water-seven-04":[[0.0,110.1]],"water-seven-05":[[0.0,234.4]],"water-seven-06":[[0.0,110.1]],"water-seven-07":[[0.0,110.1]],"water-seven-08":[[0.0,110.1]],"water-seven-09":[[0.0,91.6]],"water-seven-10":[[0.0,110.1]],"water-seven-11":[[0.0,110.1]],"water-seven-12":[[0.0,110.1]],"water-seven-13":[[0.0,110.1]],"water-seven-14":[[44.3,154.4]],"water-seven-15":[[0.0,110.1]],"water-seven-16":[[0.0,110.1]],"water-seven-17":[[0.0,110.1]],"water-seven-18":[[0.0,72.3]],"water-seven-19":[[0.0,110.1]],"water-seven-20":[[0.0]],"whisky-peak-01":[[0.0,109.9]],"whisky-peak-02":[[0.0,109.9]]};
+const SKIPS = {"alabasta-01":[[0.0,109.9],[1404.3]],"alabasta-02":[[0.0,109.9],[1555.7]],"alabasta-03":[[0.0,109.9],[1442.7]],"alabasta-04":[[0.0,109.9]],"alabasta-10":[[0.0,109.9]],"alabasta-11":[[0.0,109.9]],"alabasta-12":[[0.0,109.9]],"alabasta-13":[[87.2,197.1]],"alabasta-14":[[0.0,109.9]],"alabasta-15":[[0.0,109.9]],"alabasta-16":[[0.0,109.9]],"alabasta-17":[[0.0,109.9]],"alabasta-18":[[0.0,109.9]],"alabasta-19":[[0.0,109.9]],"alabasta-20":[[0.0,109.9]],"alabasta-21":[[0.0,109.9]],"arlong-park-01":[[0.0,110.0],[1777.6]],"arlong-park-02":[[0.0,110.0],[1252.6]],"arlong-park-03":[[0.0,110.0],[1405.3]],"arlong-park-04":[[0.0,110.0]],"arlong-park-05":[[0.0,110.0],[1772.2]],"arlong-park-05 alt":[[0.0,110.0],[1814.3]],"arlong-park-06":[[0.0,110.0],[1489.5]],"arlong-park-07":[[0.0,110.0],[1549.1]],"arlong-park-08":[[135.0,245.1],[1730.9]],"arlong-park-09":[[0.0,110.0],[1169.9]],"arlong-park-10":[[0.0,110.0],[1265.8]],"arlong-park-10 alt":[[0.0,110.0],[1478.3]],"baratie-01":[[0.0,110.0],[1748.1]],"baratie-02":[[0.0,110.0],[1820.7]],"baratie-03":[[0.0,110.0],[2208.1]],"baratie-04":[[0.0,110.0],[1151.9]],"baratie-05":[[0.0,110.0],[1235.3]],"baratie-06":[[0.0,110.0],[1609.6]],"baratie-07":[[0.0,110.0],[1597.9]],"baratie-08":[[0.0,110.0],[1053.2]],"drum-island-01":[[0.0,109.9],[1697.0]],"drum-island-02":[[0.0,109.9],[1849.5]],"drum-island-03":[[22.5,132.4],[2002.4]],"drum-island-04":[[0.0,109.9],[1244.2]],"drum-island-05":[[0.0,109.9],[2315.3]],"drum-island-06":[[0.0,109.9]],"drum-island-07":[[0.0,109.9],[1995.5]],"drum-island-08":[[0.0,109.9],[1770.6]],"egghead-01":[[1403.3]],"egghead-02":[[1348.6]],"egghead-03":[[0.0,90.1],[1740.0]],"egghead-04":[[0.0,90.1],[1823.1]],"egghead-05":[[0.0,90.1],[1956.3]],"egghead-06":[[0.0,90.1],[1174.9]],"egghead-07":[[0.0,90.1],[1914.9]],"egghead-08":[[119.6,209.7],[2013.7]],"egghead-08 alt":[[119.6,209.7],[2237.7]],"egghead-09":[[31.1,121.1],[2087.8]],"egghead-10":[[0.0,90.1],[2077.9]],"egghead-11":[[39.8,129.9],[1807.9]],"egghead-12":[[0.0,90.1],[1629.8]],"egghead-13":[[0.0,90.1],[863.9]],"egghead-13 alt":[[36.9,127.0],[969.3]],"egghead-14":[[0.0,90.1],[2266.8]],"egghead-14 alt":[[186.9,277.0],[2453.8]],"egghead-15":[[0.0,90.1],[1818.0]],"egghead-16":[[0.0,90.1],[1399.5]],"egghead-17":[[302.6,392.7],[1131.0]],"egghead-18":[[53.9,144.0],[1986.0]],"egghead-19":[[0.0,90.1],[1768.8]],"egghead-19 alt":[[91.4,181.4],[1876.2]],"egghead-20":[[0.0,90.1],[1735.3]],"egghead-21":[[0.0,90.1],[1634.4]],"egghead-21 alt":[[0.0,90.1],[1995.7]],"egghead-22":[[0.0,90.0],[1946.2]],"enies-lobby-01":[[0.0,109.9],[1515.3]],"enies-lobby-02":[[0.0,109.9],[1184.5]],"enies-lobby-03":[[0.0,110.0],[1318.3]],"enies-lobby-04":[[0.0,110.0],[1460.1]],"enies-lobby-05":[[25.0,135.0],[1866.4]],"enies-lobby-06":[[0.0,110.0],[1267.7]],"enies-lobby-07":[[0.0,109.5],[1689.1]],"enies-lobby-08":[[0.0,110.0],[1863.6]],"enies-lobby-09":[[0.0,110.0],[1868.8]],"enies-lobby-10":[[0.0,109.9],[1269.0]],"enies-lobby-11":[[0.0,110.0]],"enies-lobby-12":[[0.0,109.8]],"enies-lobby-13":[[191.6,301.2]],"enies-lobby-14":[[0.0,109.9]],"enies-lobby-15":[[0.0,109.8]],"enies-lobby-16":[[0.0,109.9]],"enies-lobby-17":[[0.0,109.9]],"enies-lobby-18":[[0.0,109.9]],"fishman-island-01":[[0.0,113.2],[1775.1]],"fishman-island-02":[[0.0,113.2],[1640.8]],"fishman-island-03":[[0.0,113.2],[1566.2]],"fishman-island-04":[[0.0,113.2],[1862.4]],"gaimon-01":[[0.0,110.0],[1222.1]],"if-you-could-go-anywhere-the-adventures-of-the-straw-hats-01":[[0.0,98.8]],"jaya-01":[[34.3,143.6]],"jaya-02":[[0.0,109.7]],"jaya-03":[[0.0,109.7]],"jaya-04":[[0.0,109.7]],"jaya-05":[[0.0,109.7]],"jaya-06":[[0.0,109.7]],"jaya-07":[[0.0,109.7]],"jaya-08":[[0.0,109.7]],"little-garden-01":[[0.0,109.9],[1736.0]],"little-garden-02":[[0.0,109.9],[1594.5]],"little-garden-03":[[0.0,109.9],[1681.2]],"little-garden-04":[[0.0,109.9],[1989.4]],"little-garden-05":[[0.0,109.9],[1547.0]],"loguetown-01":[[0.0,110.2],[1658.4]],"loguetown-01 alt":[[0.0,110.2],[2280.3]],"loguetown-01.5":[[0.0,110.2],[1242.8]],"loguetown-02":[[0.0,110.0],[1128.9]],"loguetown-03":[[28.9,138.9],[1094.6]],"one-piece-fan-letter-01":[[1352.2]],"orange-town-01":[[0.0,110.0],[1647.0]],"orange-town-02":[[0.0,110.0],[2145.6]],"orange-town-03":[[0.0,110.0],[1292.7]],"post-war-01":[[0.0,151.0]],"post-war-02":[[0.0,151.0]],"post-war-03":[[0.0,151.0]],"post-war-04":[[0.0,151.0]],"post-war-05":[[0.0,416.0]],"post-war-06":[[0.0,151.0]],"post-war-07":[[0.0,151.0]],"post-war-08":[[0.0,151.0]],"return-to-sabaody-01":[[142.3,255.5]],"return-to-sabaody-02":[[0.0,113.2]],"return-to-sabaody-03":[[0.0,122.9]],"reverse-mountain-01":[[0.0,109.9],[1212.2]],"reverse-mountain-02":[[0.0,109.9],[1956.3]],"reverse-mountain-02 alt":[[0.0,109.9],[1988.5]],"romance-dawn-01 alt":[[0.0,110.2]],"romance-dawn-02":[[0.0,110.2],[1189.5]],"romance-dawn-03":[[57.6,167.8],[1650.1]],"romance-dawn-04":[[0.0,110.0],[1012.7]],"skypiea-01":[[0.0,109.7]],"skypiea-02":[[0.0,109.7]],"skypiea-03":[[0.0,109.7]],"skypiea-04":[[0.0,109.7]],"skypiea-05":[[0.0,109.7]],"skypiea-06":[[0.0,109.7]],"skypiea-07":[[0.0,109.7]],"skypiea-08":[[0.0,109.6]],"skypiea-09":[[0.0,110.3]],"skypiea-10":[[0.0,110.7]],"skypiea-11":[[103.7,210.7]],"skypiea-12":[[0.0,109.8]],"skypiea-13":[[0.0,110.0]],"skypiea-14":[[0.0,110.0]],"skypiea-15":[[83.2,193.2]],"skypiea-16":[[0.0,109.6]],"skypiea-17":[[0.0,110.0],[1825.0]],"skypiea-18":[[0.0,110.0],[1953.0]],"skypiea-19":[[0.0,110.0],[1631.7]],"skypiea-20":[[0.0,110.0],[1355.0]],"skypiea-21":[[0.0,110.0],[1693.7]],"skypiea-22":[[0.0,110.0],[1904.3]],"skypiea-23":[[0.0,110.0],[1142.0]],"skypiea-24":[[0.0,110.0],[1122.7]],"skypiea-25":[[0.0,110.0],[1177.7]],"skypiea-25 alt":[[0.0,110.0],[1378.2]],"syrup-village-01":[[0.0,110.0],[1721.5]],"syrup-village-02":[[0.0,110.0],[1268.2]],"syrup-village-03":[[0.0,110.0],[1471.3]],"syrup-village-04":[[0.0,110.0],[1830.9]],"syrup-village-05":[[0.0,110.0],[1354.8]],"syrup-village-06":[[0.0,110.0],[974.2]],"syrup-village-07":[[0.0,110.0],[1087.3]],"the-adventures-of-buggys-crew-01":[[0.0,110.0],[1345.7]],"wano-02":[[0.0,101.5]],"wano-02 alt":[[0.0,101.5]],"wano-03":[[0.0,101.5]],"wano-04":[[0.0,101.5]],"wano-05":[[0.0,101.9]],"wano-06":[[0.0,101.9]],"wano-07":[[0.0,101.9]],"wano-08":[[0.0,101.9]],"wano-09":[[0.0,101.9]],"wano-10":[[0.0,101.9]],"wano-11":[[0.0,101.9]],"wano-12":[[0.0,101.9]],"wano-13":[[0.0,101.9]],"wano-14":[[225.0,326.6]],"wano-15":[[128.1,229.1]],"wano-16":[[100.9,202.0]],"wano-17":[[0.0,101.9]],"wano-18":[[30.3,131.4]],"wano-19":[[0.0,101.9]],"wano-20":[[0.0,101.9]],"wano-21":[[0.0,101.9]],"wano-22":[[0.0,101.9]],"wano-23":[[0.0,101.9]],"wano-24":[[0.0,102.1]],"wano-25":[[0.0,101.9]],"wano-26":[[0.0,101.9]],"wano-27":[[114.0,215.1]],"wano-28":[[0.0,101.9]],"wano-29":[[0.0,101.9]],"wano-30":[[56.7,158.6]],"wano-33":[[310.9,402.8]],"wano-34":[[0.0,91.9]],"wano-35":[[439.0,530.8]],"wano-36":[[0.0,91.9]],"wano-37":[[0.0,91.9]],"wano-38":[[0.0,91.9]],"wano-39":[[0.0,91.9]],"wano-40":[[0.0,91.9]],"wano-41":[[119.3,211.4]],"wano-42":[[0.0,91.9]],"wano-43":[[0.0,91.9]],"wano-44":[[142.9,234.6]],"wano-45":[[33.9,125.7]],"wano-46":[[0.0,91.9]],"wano-47":[[0.0,91.9]],"wano-48":[[0.0,91.9]],"wano-49":[[0.0,91.9]],"wano-49 alt":[[0.0,91.9]],"wano-50":[[0.0,91.9]],"wano-51":[[0.0,91.9]],"wano-52":[[0.0,91.9]],"wano-53":[[108.8,200.7]],"wano-54":[[0.0,91.9]],"wano-55":[[0.0,111.0]],"wano-55 alt":[[0.0,111.0]],"wano-56":[[0.0,90.0]],"wano-57":[[0.0,90.0]],"wano-58":[[0.0,90.0]],"wano-59":[[0.0,90.0]],"wano-60":[[217.0,307.1]],"wano-61":[[89.5,179.6]],"wano-62":[[219.7,309.8]],"wano-62 alt":[[219.7,309.8]],"wano-63":[[56.6,146.7]],"water-seven-01":[[0.0,110.1]],"water-seven-02":[[0.0,110.1]],"water-seven-03":[[0.0,110.1]],"water-seven-04":[[0.0,110.1]],"water-seven-05":[[0.0,234.4]],"water-seven-06":[[0.0,110.1]],"water-seven-07":[[0.0,110.1]],"water-seven-08":[[0.0,110.1]],"water-seven-09":[[0.0,91.6]],"water-seven-10":[[0.0,110.1]],"water-seven-11":[[0.0,110.1]],"water-seven-12":[[0.0,110.1]],"water-seven-13":[[0.0,110.1]],"water-seven-14":[[44.3,154.4]],"water-seven-15":[[0.0,110.1]],"water-seven-16":[[0.0,110.1]],"water-seven-17":[[0.0,110.1]],"water-seven-18":[[0.0,72.3]],"water-seven-19":[[0.0,110.1]],"water-seven-20":[[0.0,110.1]],"whisky-peak-01":[[0.0,109.9]],"whisky-peak-02":[[0.0,109.9]]};
 // Opening fingerprints by name, base64 of 16-bit frame codes (see fingerprint). Files with no chapters and
 // no SKIPS spans are matched against these as they play. Add one with `node intros.js`, which rewrites this line.
 const INTROS = {};
@@ -201,7 +203,7 @@ function matcher(refs) {
     };
 }
 
-// Source for one episode. src maps a variant label ("English Dub, Extended Cut") to { res: fileId }.
+// Source for one episode. src maps a variant label ("English Dub, Extended Cut") to { res: /go/ link }.
 // Labels with the picked base variant win, a cut label only when alt is on; resolution falls back
 // to the nearest one carried.
 function pickSource(src, variant, res, alt) {
@@ -214,7 +216,7 @@ function pickSource(src, variant, res, alt) {
     const have = src[label];
     const want = parseInt(res, 10);
     const r = have[res] ? res : Object.keys(have).sort((a, b) => Math.abs(parseInt(a, 10) - want) - Math.abs(parseInt(b, 10) - want))[0];
-    return { label, res: r, id: have[r] };
+    return { label, res: r, link: have[r] };
 }
 
 // Dotted versions compared numerically: 2.10 is newer than 2.9.
@@ -230,6 +232,15 @@ const latest = () => new Promise((ok, fail) => GM_xmlhttpRequest({
     onload: (r) => { const v = /@version\s+(\S+)/.exec(r.responseText); v ? ok(v[1]) : fail(new Error('no version in meta')); },
     onerror: () => fail(new Error('greasyfork unreachable')), ontimeout: () => fail(new Error('greasyfork timed out')),
 }));
+
+// File id behind a /go/ link, which redirects to pixeldrain.net/u/<id>. Resolved links are kept for the page's life.
+const ids = new Map();
+const resolve = async (link) => ids.get(link) || new Promise((ok, fail) => GM_xmlhttpRequest({
+    method: 'HEAD', url: ONEPACE + link, timeout: 15000,
+    onload: (r) => { const id = fileId(r.finalUrl); if (!id) return fail(new Error('no file behind the link')); ids.set(link, id); ok(id); },
+    onerror: () => fail(new Error('onepace unreachable')), ontimeout: () => fail(new Error('onepace timed out')),
+}));
+const fileId = (url) => /^https:\/\/pixeldrain\.net\/u\/([\w-]+)/.exec(url || '')?.[1];
 
 // An explicit start-end range: a suffix range (bytes=-N) is not CORS-safelisted, and pixeldrain
 // fails the preflight it triggers from onepace.net.
@@ -254,8 +265,8 @@ const overCap = () => fetch('https://pixeldrain.net/api/misc/rate_limits').then(
     .then((q) => q.transfer_limit_used >= q.transfer_limit, () => false);
 
 // Arcs and episodes from the watch page, in page order. Each episode block is the parent of a
-// ul[aria-label="Watch and download options"] holding /u/ links; arc blocks hold /l/ links and
-// only mark where an arc starts. Links without a resolution label are All-in-One files.
+// ul[aria-label="Watch and download options"] holding /go/<episode key> links; an arc's own
+// ul holds /go/<arc> links and is no episode. Links without a resolution label are All-in-One files.
 function scrape(doc) {
     const arcs = [];
     for (const node of doc.querySelectorAll('h2[id$="-title"], ul[aria-label="Watch and download options"]')) {
@@ -266,19 +277,20 @@ function scrape(doc) {
         const arc = arcs[arcs.length - 1];
         const a = node.parentElement.querySelector('h3 a');
         if (!arc || !a) continue;
+        const key = a.getAttribute('href').slice(1);
         const src = {};
         for (const li of node.querySelectorAll(':scope > li[aria-labelledby]')) {
-            const label = li.querySelector(':scope > span')?.textContent.trim();
-            for (const link of li.querySelectorAll('a[href*="pixeldrain.net/u/"]')) {
+            const label = li.querySelector(':scope > span')?.textContent.trim().replace(/\s*·\s*/, ', '); // "English Dub · Extended Cut"
+            for (const link of li.querySelectorAll(`a[href^="/go/${key}?"]`)) {
                 const res = [...link.querySelectorAll('span')].pop()?.textContent.trim();
                 if (!label || !/^\d+p$/.test(res)) continue;
-                (src[label] = src[label] || {})[res] = link.getAttribute('href').split('/u/')[1];
+                (src[label] = src[label] || {})[res] = link.getAttribute('href');
             }
         }
         if (!Object.keys(src).length) continue;
         const [num, ...rest] = a.textContent.split(':');
         arc.eps.push({
-            key: a.getAttribute('href').slice(1),
+            key,
             arc: arc.slug,
             num: num.trim(),
             title: rest.join(':').trim(),
@@ -289,7 +301,7 @@ function scrape(doc) {
     return arcs.filter((a) => a.eps.length);
 }
 
-if (typeof module !== 'undefined') module.exports = { parseChpl, skipRanges, pickSource, scrape, newer, fingerprint, matcher, POLL, WIN, SPAN };
+if (typeof module !== 'undefined') module.exports = { parseChpl, skipRanges, pickSource, scrape, fileId, newer, fingerprint, matcher, POLL, WIN, SPAN };
 
 // onepace.net watch page: the page hidden behind a list and player built from its own links.
 function onepace(arcs) {
@@ -423,7 +435,7 @@ function onepace(arcs) {
     const dl = el('a', { className: 'dl', textContent: '↓ download', title: 'download this file' });
     let over = false; // daily transfer cap spent: downloads open on the mirror
     dl.onclick = (e) => {
-        if (!over) return;
+        if (!over || !dl.dataset.id) return;
         e.preventDefault();
         GM_openInTab(MIRROR + dl.dataset.id, { active: true });
     };
@@ -433,12 +445,12 @@ function onepace(arcs) {
     const select = (key, values, label) => {
         const s = el('select', { title: label }, ...values.map((v) => el('option', { value: v, textContent: v, selected: v === opt[key] })));
         s.setAttribute('aria-label', label);
-        s.onchange = () => { opt[key] = s.value; set(key, s.value); play(cur, video.currentTime); };
+        s.onchange = () => { opt[key] = s.value; set(key, s.value); play(cur, here()); };
         return s;
     };
     const check = (key, text, live) => {
         const c = el('input', { type: 'checkbox', checked: opt[key] });
-        c.onchange = () => { opt[key] = c.checked; set(key, c.checked); if (live) play(cur, video.currentTime); else progress(); };
+        c.onchange = () => { opt[key] = c.checked; set(key, c.checked); if (live) play(cur, here()); else progress(); };
         return el('label', {}, c, text);
     };
     // mousedown default would move focus onto the button and leave a ring after the click.
@@ -570,6 +582,9 @@ function onepace(arcs) {
     };
 
     let cur = -1;
+    let run = 0; // counts play() calls: an awaited step of an older call stops
+    let start = 0; // position the playing file opens at, until its metadata is in
+    const here = () => (video.readyState ? video.currentTime : start);
     let ranges = null; // skip zones of the playing file, null until its chapters are read
     let chapters = [];
     let done = new Set(); // skip zones taken in the playing file
@@ -593,6 +608,8 @@ function onepace(arcs) {
         const s = pickSource(ep.src, opt.variant, opt.res, opt.alt);
         if (!s) return;
         if (i !== cur) at = pos[ep.key] || 0;
+        const mine = ++run;
+        start = at;
         rows.get(eps[cur]?.key)?.classList.remove('cur');
         rows.get(eps[cur]?.key)?.firstChild.removeAttribute('aria-current');
         heads.get(eps[cur]?.arc)?.head.classList.remove('cur');
@@ -622,18 +639,29 @@ function onepace(arcs) {
         chapters = [];
         done = new Set();
         hear = null;
-        dl.href = `https://pixeldrain.net/api/file/${s.id}?download`;
-        dl.dataset.id = s.id;
-        overCap().then((o) => { over = o; });
-        video.src = `https://pixeldrain.net/api/file/${s.id}`;
-        video.currentTime = at;
-        if (go) video.play().catch(() => {});
+        dl.removeAttribute('href');
+        delete dl.dataset.id;
+        // The old file is dropped before the link resolves, so its time is not written to this episode.
+        video.removeAttribute('src');
+        video.load();
+        spin.hidden = false;
         paint();
-        const chaps = await loadChapters(s.id);
-        if (cur !== i) return;
+        const id = await resolve(s.link).catch(() => null);
+        if (run !== mine) return;
+        if (!id) { spin.hidden = true; fail.hidden = false; return; }
+        dl.href = `https://pixeldrain.net/api/file/${id}?download`;
+        dl.dataset.id = id;
+        overCap().then((o) => { over = o; });
+        const wanted = go || !video.paused; // play pressed while the link resolved
+        video.src = `https://pixeldrain.net/api/file/${id}`;
+        video.currentTime = at;
+        if (wanted) video.play().catch(() => {});
+        const chaps = await loadChapters(id);
+        if (run !== mine) return;
         chapters = chaps;
         const spans = SKIPS[ep.key + (s.label.includes(',') ? ' alt' : '')];
         const apply = () => {
+            if (run !== mine) return;
             ranges = skipRanges(chapters, video.duration, spans);
             hear = refs.length && ranges[0]?.manual ? matcher(refs) : null;
             paint();
@@ -738,10 +766,11 @@ function onepace(arcs) {
     video.addEventListener('volumechange', volText);
     volText();
     for (const ev of ['waiting', 'seeking', 'loadstart']) video.addEventListener(ev, () => { spin.hidden = false; });
-    for (const ev of ['playing', 'seeked', 'canplay', 'loadeddata', 'error', 'emptied']) video.addEventListener(ev, () => { spin.hidden = true; });
+    for (const ev of ['playing', 'seeked', 'canplay', 'loadeddata', 'error']) video.addEventListener(ev, () => { spin.hidden = true; });
     // A stalled or failed stream reloads at its position: on error, or 8 s waiting while playing. Three tries, then the retry message.
     let stall = 0, tries = 0;
     const reload = () => {
+        if (!video.hasAttribute('src')) return;
         const t = video.currentTime;
         tries++;
         video.load();
@@ -876,10 +905,12 @@ function sidePill(id, label, slot, title, onclick) {
 }
 
 // onepace.net watch page: the page hidden behind a full-window frame of the player, fed the scraped arcs.
+// Returns the function that takes it all down again, or null while the page holds no episodes.
+const onWatch = () => /\/watch\b/.test(location.pathname);
 function frame() {
     const arcs = scrape(document);
-    if (!arcs.length) return;
-    GM_addStyle(`
+    if (!arcs.length) return null;
+    const css = GM_addStyle(`
         html.pace-on { overflow: hidden !important; }
         html.pace-on body > :not(#pace) { display: none !important; }
         #pace { position: fixed; inset: 0; width: 100vw; height: 100vh; border: 0; z-index: 2147483646; background: #0b0d10; }
@@ -892,9 +923,10 @@ function frame() {
     // The page's router rewrites <title> after load, so the tab title is held while the player shows.
     const TITLE = 'One Piece';
     const pageTitle = document.title;
-    new MutationObserver(() => {
-        if (!player.hidden && document.title !== TITLE) document.title = TITLE;
-    }).observe(document.head, { childList: true, subtree: true, characterData: true });
+    const held = new MutationObserver(() => {
+        if (onWatch() && !player.hidden && document.title !== TITLE) document.title = TITLE;
+    });
+    held.observe(document.head, { childList: true, subtree: true, characterData: true });
     const show = (on) => {
         document.title = on ? TITLE : pageTitle;
         player.hidden = !on;
@@ -902,12 +934,31 @@ function frame() {
         document.documentElement.classList.toggle('pace-on', on);
         if (on) player.focus();
     };
-    addEventListener('message', (e) => {
+    const onMessage = (e) => {
         if (e.origin !== new URL(PLAYER).origin || e.source !== player.contentWindow) return;
         if (e.data === 'pace:ready') player.contentWindow.postMessage({ arcs }, e.origin);
         else if (e.data === 'pace:page') show(false);
-    });
+    };
+    addEventListener('message', onMessage);
     show(true);
+    return () => {
+        held.disconnect();
+        removeEventListener('message', onMessage);
+        document.documentElement.classList.remove('pace-on');
+        for (const n of [player, pill.host, css]) n?.remove();
+    };
+}
+
+// The site's links change pages without a load, so the url is polled: the player mounts on the watch page
+// and goes with it.
+function follow() {
+    let drop = null;
+    const tick = () => {
+        if (onWatch()) drop = drop || frame();
+        else if (drop) { drop(); drop = null; }
+    };
+    tick();
+    setInterval(tick, 500);
 }
 
 // pixeldrain.net/pace inside the onepace frame: asks the parent for its arcs, then runs the player.
@@ -923,6 +974,6 @@ function framed() {
 
 const ready = (fn) => (document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', fn) : fn());
 if (typeof GM_addStyle !== 'undefined') {
-    if (location.hostname === 'onepace.net') ready(frame);
+    if (location.hostname === 'onepace.net') ready(follow);
     else if (parent !== window) ready(framed);
 }

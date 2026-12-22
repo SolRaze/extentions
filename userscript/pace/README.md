@@ -2,7 +2,7 @@ pace
 
 one pace player userscript | onepace.net watch page as one list and player | intro, outro skip | autonext | watched marks
 
-onepace.net/en/watch
+onepace.net/en/watch | mounts on in-page navigation too
 page hidden behind the player | tab title one piece, held against the router | settings show the page | pace pill right edge, slot below mark's, on the page brings the player back, none in the player
 header | ☰ far left hides the list | watched of all episodes | up next, click plays it | pace far right opens settings
 list | arcs only, watched count right of each arc | one arc open at a time | playing arc opens at the top, white bar | ✓ right of a watched episode, click or right-click toggles, hover shows it on the rest | rows are buttons, tab reaches them
@@ -31,7 +31,7 @@ all choices kept in tampermonkey storage
 gotchas
 free files 403 `hotlink_detected` on any request marked `Sec-Fetch-Site: cross-site` | player lives on pixeldrain.net, framed by onepace, arcs passed by postMessage
 daily cap 6 GB per IP | `/api/misc/rate_limits` | mirrors forward the header, so they serve downloads only, not the player
-episodes, titles, file ids scraped from the watch page | no list api calls | a page redesign breaks the scrape
+episodes, titles, `/go/` links scraped from the watch page | file id from the link's redirect to pixeldrain, at play time | no list api calls | a page redesign breaks the scrape
 links without a resolution are all-in-one files | skipped
 chapters from the mp4 `chpl` box | last 16 KB of the file | info call for the size, then a range request
 suffix range `bytes=-N` triggers a cors preflight pixeldrain fails | explicit start-end range only

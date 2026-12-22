@@ -52,7 +52,7 @@ def chapters(path):
             m = CHPTR.match(line.decode('utf-8-sig', 'replace'))
             if m:
                 out.append((int(m[1]) * 3600 + int(m[2]) * 60 + float(m[3]), m[4].strip()))
-    return out
+    return sorted(out, key=lambda c: c[0])  # marks can sit out of order in the file
 
 
 def main():
