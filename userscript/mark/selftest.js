@@ -14,6 +14,16 @@ assert.strictEqual(norm('javascript:void(0)'), '');
 assert.strictEqual(norm('https://a.com/x?utm_source=t&id=1&si=z'), 'a.com/x?id=1', 'tracking params drop');
 assert.strictEqual(norm('https://a.com/x?q=a%20b'), 'a.com/x?q=a%20b', 'clean queries keep their encoding');
 
+// ports, hash routes and unknown m./old./new. hosts tell pages apart; known sites fold
+assert.strictEqual(norm('http://localhost:3000/a'), 'localhost:3000/a');
+assert.strictEqual(norm('https://a.com/#/inbox?x=1'), 'a.com#/inbox?x=1');
+assert.strictEqual(norm('https://' + norm('https://a.com/#/inbox')), norm('https://a.com/#/inbox'), 'a key norms to itself');
+assert.strictEqual(norm('https://a.com/x#section'), 'a.com/x');
+assert.strictEqual(norm('https://old.example.com/x'), 'old.example.com/x');
+assert.strictEqual(norm('https://m.youtube.com/@a#/x'), 'youtube.com/@a');
+assert.strictEqual(norm('https://mobile.twitter.com/Jack'), 'x.com/Jack');
+assert.strictEqual(linkMatch('https://a.com/#/x', 'x', 'a.com'), null, 'a route is still the same site');
+
 // x: users only from @handle links, reserved paths never
 assert.strictEqual(key('https://x.com/Jack', '@Jack'), 'https://x.com/jack');
 assert.strictEqual(key('https://x.com/Jack', 'Jack Dorsey'), null, 'display name link would double the chips');

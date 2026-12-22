@@ -35,6 +35,7 @@ keys
 user, community and repo keys lowercase | post and video ids keep case
 youtube watch, shorts, youtu.be share one video key | twitter.com folds into x.com
 regional pinterest into pinterest.com
+m. old. new. mobile. hosts fold on sites with rules only | ports and `#/` routes stay in the key
 tracking params dropped | utm_* fbclid gclid si igsh ref_src
 tags from one site show on links to it from another | a github repo on hacker news
 
@@ -59,7 +60,9 @@ sent 2 s after a save | only changed docs | failed ones retried on the next save
 
 gotchas
 shadow root stays open | vimium and page hotkeys read the focused field through it | closed swallows typed letters
-text links only | avatars and thumbnails skipped | pinterest also takes image links
+only real clicks and keys count | a page faking them gets nothing | neither do vimium link hints on mark's own buttons | an open tags page stays readable to the page
+text links only | avatars and thumbnails skipped | pinterest also takes image links | reddit author links with an avatar count
+youtube chapter links of the same video carry no chips
 x users tagged from @handle links only
 item selectors are each site's markup | a redesign breaks effects there, chips keep working
 

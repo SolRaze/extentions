@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.17
+// @version      2.18
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -31,16 +31,21 @@
 // A rule is [type, regex, opts]: the regex runs on the normalized url (host without www/m, path,
 // query); opts.key builds the key from the match (default match[0]), opts.up the parent key whose
 // tags also drive effects (a post's user or community), opts.text must match the link text.
+// avatars lets user links holding an image count when they have text too. skip(a) leaves a link without chips.
 // First matching rule wins, so specific paths go first. Rules apply to links on every site; a site
 // without rules tags off-site links as plain links.
 const GH_RESERVED = 'orgs|settings|topics|features|sponsors|marketplace|apps|collections|trending|notifications|explore|search|login|signup|pricing|enterprise|about|security|site|readme|team|pulls|issues|codespaces|organizations|users|new|account|dashboard|stars|watching|join';
 const SC_RESERVED = 'discover|stream|search|you|upload|feed|charts|pages|settings|messages|notifications|people|terms-of-use|mobile|pro|imprint|jobs|creators|artists|signin|logout|tags|popular|connect';
+// A chapter link repeats its video: a t= link to the video being watched, or one in a result's chapter list.
+// Other t= links are resumed videos and keep their chips.
+const ownChapter = (a) => /[?&]t=/.test(a.search)
+    && (!!a.closest('ytd-macro-markers-list-item-renderer, ytd-expandable-metadata-renderer') || match(a.href)?.key === match(location.href)?.key);
 const SITES = {
-    'x.com': { item: '[data-testid="cellInnerDiv"]', links: [
+    'x.com': { item: (a) => a.closest('[data-testid="cellInnerDiv"]') || a.closest('li:has(article)') || a.closest('article'), links: [
         ['post', /^x\.com\/(\w+)\/status\/\d+/, { up: m => `x.com/${m[1]}` }],
         ['user', /^x\.com\/(?!(?:home|explore|notifications|messages|i|search|settings|compose|tos|privacy|hashtag|intent|share|jobs)(?=$|[/?]))\w{1,15}(?=$|[?])/, { text: /^@/ }],
     ] },
-    'reddit.com': { item: 'shreddit-post, shreddit-comment, article', links: [
+    'reddit.com': { avatars: true, item: 'shreddit-post, shreddit-comment, article', links: [
         ['post', /^reddit\.com\/r\/(\w+)\/comments\/\w+/, { up: m => `reddit.com/r/${m[1]}` }],
         ['user', /^reddit\.com\/(?:u|user)\/([\w-]+)/, { key: m => `reddit.com/user/${m[1]}` }],
         ['community', /^reddit\.com\/r\/\w+(?=$|[/?])/],
@@ -51,7 +56,7 @@ const SITES = {
         ['user', new RegExp(`^github\\.com\\/(?!(?:${GH_RESERVED})(?=$|[?]))[\\w-]+(?=$|[?])`)],
     ] },
     // comments: no chips, only the commenter's tags act on the thread; timestamp links would carry the watched video's tags
-    'youtube.com': { after: (a) => a.closest('h3') || a, bare: 'ytd-comments, ytd-comment-thread-renderer',
+    'youtube.com': { after: (a) => a.closest('h3') || a, skip: ownChapter, bare: 'ytd-comments, ytd-comment-thread-renderer',
         head: '#title h1.ytd-watch-metadata, ytd-reel-video-renderer[is-active] h2.title, yt-page-header-renderer h1, #inner-header-container #container.ytd-channel-name #text',
         item: 'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, yt-lockup-view-model, ytd-comment-thread-renderer, ytd-channel-renderer, ytd-playlist-renderer', links: [
         ['video', /^youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/)([\w-]{11})/, { key: m => `youtube.com/watch?v=${m[1]}` }],
@@ -88,19 +93,25 @@ const DELETED = '._DELETED_'; // utags marks removed entries with this tag; skip
 const TRACKING = /^(?:utm_|fbclid$|gclid$|si$|igsh$|ref_src$)/;
 
 // 'https://www.reddit.com/r/foo/?x=1&utm_source=y#c' -> 'reddit.com/r/foo?x=1'
+// Mobile and old hosts fold only on sites with rules, elsewhere they can be other sites. A port stays, and so
+// does a #/ route on sites without rules: both tell pages apart.
 function norm(href) {
     let u;
     try { u = new URL(href); } catch { return ''; }
     if (!/^https?:$/.test(u.protocol)) return '';
-    let host = u.hostname.toLowerCase().replace(/^(?:www|m|mobile|old|new)\./, '');
+    let host = u.host.toLowerCase().replace(/^www\./, '');
+    const bare = host.replace(/^(?:m|mobile|old|new)\./, '');
+    if (SITES[bare] || ALIAS[bare]) host = bare;
     if (/(?:^|\.)pinterest\.[a-z.]+$/.test(host)) host = 'pinterest.com';
     const drop = [...u.searchParams.keys()].filter(k => TRACKING.test(k));
     drop.forEach(k => u.searchParams.delete(k));
     // untouched queries keep their original encoding, so keys stay stable
     const search = drop.length ? (u.searchParams.size ? '?' + u.searchParams : '') : u.search;
-    return (ALIAS[host] || host) + u.pathname.replace(/\/+$/, '') + search;
+    host = ALIAS[host] || host;
+    const route = !SITES[host] && /^#!?\//.test(u.hash) ? u.hash : '';
+    return host + u.pathname.replace(/\/+$/, '') + search + route;
 }
-const hostOf = (n) => n.replace(/^https:\/\//, '').split(/[/?]/)[0];
+const hostOf = (n) => n.replace(/^https:\/\//, '').split(/[/?#]/)[0];
 
 // { key, type, up? } for a url a site rule knows, or null.
 function match(href, text = '') {
@@ -324,12 +335,14 @@ const hueOf = (t) => store.meta.colors?.[t] ?? hue(t);
 const fxOf = (t) => { const e = store.meta.effects; return e && t in e ? e[t] : BUILTIN_FX[t.toLowerCase()] || ''; };
 const effectsOf = (tags) => [...new Set(tags.map(fxOf).filter(Boolean))];
 
+// Handlers take the user's own events only: the root is open, so the page can reach these elements and
+// fake clicks and keys on them, which would show or change the whole store.
 // DOM helper: no innerHTML, so page text never parses as markup and YouTube's trusted types stay happy.
 function h(tag, props, ...children) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(props || {})) {
         if (v == null || v === false) continue;
-        if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+        if (k.startsWith('on')) el.addEventListener(k.slice(2), (e) => { if (e.isTrusted) v(e); });
         else if (k in el && k !== 'style') el[k] = v;
         else el.setAttribute(k, v);
     }
@@ -354,8 +367,9 @@ function linkInfo(a) {
         const text = a.textContent.trim();
         const label = text || (site.media && (a.getAttribute('aria-label') || a.querySelector('img[alt]')?.alt || '').trim());
         // Image-only links (avatars, thumbnails) would double every chip, so only text links count unless the site is media.
-        const ok = label && text.length < 300 && !a.closest(`.mark-chips, ${MENUS}`) && (site.media || !a.querySelector('img, yt-image'));
-        i = { href: a.href, m: ok ? linkMatch(a.href, text, pageHost) : null, title: (label || '').slice(0, 160) };
+        let m = label && text.length < 300 && !a.closest(`.mark-chips, ${MENUS}`) ? linkMatch(a.href, text, pageHost) : null;
+        if (m && !site.media && !(site.avatars && m.type === 'user') && a.querySelector('img, yt-image')) m = null;
+        i = { href: a.href, m, title: (label || '').slice(0, 160) };
         info.set(a, i);
     }
     return i;
@@ -392,6 +406,7 @@ function scan() {
     for (const a of document.querySelectorAll('a[href]')) {
         const i = linkInfo(a);
         if (!i.m) continue;
+        if (site.skip?.(a)) continue;
         const bare = site.bare && a.closest(site.bare);
         if (bare && i.m.type !== 'user') continue;
         const own = bare ? tagsOf(i.m.key) : chipsAt(site.after ? site.after(a) : a, i, i.m.key, () => edit(a));
@@ -768,6 +783,7 @@ function main() {
     setShowHidden(GM_getValue('mark.showHidden', false));
 
     document.addEventListener('mouseover', (e) => {
+        if (!e.isTrusted) return;
         const a = e.target.closest?.('a[href]');
         if (a && !lib && linkInfo(a).m) showBtn(a);
         else if (hovered && !btn.matches(':hover')) hideBtnSoon();
@@ -776,6 +792,7 @@ function main() {
     document.addEventListener('mousedown', (e) => { if (pop && !e.composedPath().includes(host)) closePop(); }, true);
     root.addEventListener('mousedown', (e) => { if (pop && !e.composedPath().includes(pop)) closePop(); });
     document.addEventListener('keydown', (e) => {
+        if (!e.isTrusted) return; // a page can dispatch its own
         if (e.altKey && e.shiftKey && e.code === 'KeyT') { e.preventDefault(); openLib(); return; }
         // On document so esc still closes when focus has left the field.
         if (e.key === 'Escape' && (pop || lib)) { pop ? closePop() : closeLib(); return; }
