@@ -44,6 +44,9 @@ assert.strictEqual(modelUrl('http://example.com/a.STEP'), 'http://example.com/a.
 assert.strictEqual(modelUrl('https://example.com/dl?file=a.stl&id=2'), null, 'the extension has to be in the path, not a parameter');
 assert.strictEqual(modelUrl('https://example.com/a.stl?dl=1'), 'https://example.com/a.stl?dl=1', 'but a query string after it is fine');
 assert.strictEqual(modelUrl('https://example.com/a.stl#preview'), 'https://example.com/a.stl#preview');
+// github file pages are html, the raw path is the file
+assert.strictEqual(modelUrl('https://github.com/a/b/blob/main/stl/part%201.stl?plain=1#L3'), 'https://github.com/a/b/raw/main/stl/part%201.stl');
+assert.strictEqual(modelUrl('https://github.com/a/b/raw/main/x.stl'), 'https://github.com/a/b/raw/main/x.stl');
 // the substring selector that feeds this casts a wider net than the extension list does
 assert.strictEqual(modelUrl('https://example.com/page.object'), null);
 assert.strictEqual(modelUrl('https://example.com/file.stpx'), null);

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         bridge
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/bridge
-// @version      1.5
+// @version      1.6
 // @description  open in orca, tidy makerworld and thingiverse, dark thingiverse, monotone model sites
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -69,12 +69,13 @@ const MAKERWORLD_HIDE = [
     '.mw-css-1jbvih8.is-new-version > svg',
     '.mw-css-1f0l885.is-new-version.upload',
     '.mw-css-1y3ojfh.user-operate-btns.MuiStack-root',
-    'div.mw-css-14pbytn.expanded:nth-of-type(2) > .mw-css-1x3uo9m > li.mw-css-m4e6it > .mw-css-16xu7u0',
-    '.mw-css-16xu7u0.active',
-    '.mw-css-13rnsht > .mw-css-1x3uo9m > li.mw-css-m4e6it:nth-of-type(3) > .mw-css-16xu7u0',
-    '.mw-css-13rnsht > .mw-css-1x3uo9m > li.mw-css-m4e6it:nth-of-type(4) > .mw-css-16xu7u0',
-    'li.mw-css-m4e6it:nth-of-type(5) > .mw-css-16xu7u0',
-    'li.mw-css-m4e6it:nth-of-type(6) > .mw-css-16xu7u0',
+    // sidebar: home, following, makerlab, contests, crowdfunding, and the whole explore group
+    'nav li > a[href="/en"]',
+    'nav li > a[href$="/following"]',
+    'nav li > a[href*="/makerlab"]',
+    'nav li > a[href$="/contests"]',
+    'nav li > a[href*="/crowdfunding"]',
+    'nav div:has(> ul > li > a[href$="/cyberbrick"])',
     'div.mw-css-79elbk:nth-of-type(2) > .mw-css-8x7z17 > .mw-css-1t7o07x',
     '.mw-css-p9l683 > div.mw-css-79elbk:nth-of-type(2)',
 ];
@@ -86,7 +87,10 @@ const isSliceable = (file) => !!file && !!file.public_url && SLICEABLE.includes(
 // fetches this itself with no browser session, so anything but plain http(s) is a dead end.
 const modelUrl = (href) => {
     if (!/^https?:\/\//i.test(href)) return null;
-    return SLICEABLE.includes(extOf(href.split(/[?#]/)[0])) ? href : null;
+    if (!SLICEABLE.includes(extOf(href.split(/[?#]/)[0]))) return null;
+    // a github /blob/ page is html; /raw/ answers the file, large-file storage included
+    const blob = /^(https:\/\/github\.com\/[^/]+\/[^/]+)\/blob\/([^?#]+)/i.exec(href);
+    return blob ? `${blob[1]}/raw/${blob[2]}` : href;
 };
 // OrcaSlicer matches ^(orcaslicer|prusaslicer|bambustudio|cura)://open/?\?file= and unescapes the
 // payload exactly once, so the URL is encoded once here and must not be escaped beforehand.
@@ -194,10 +198,13 @@ if (typeof document !== 'undefined') {
         return chip;
     };
 
+    // Marked with the href tested, near misses too, so each is tested once and again when a page reuses the link.
     const syncLinks = () => {
-        for (const link of document.querySelectorAll(LINK_SELECTOR)) {
-            if (link.dataset.bridgeSniffed) continue;
-            link.dataset.bridgeSniffed = '1'; // marked either way, so a near miss is tested once only
+        for (const link of document.querySelectorAll(`${LINK_SELECTOR}, a[data-bridge-sniffed]`)) {
+            if (link.dataset.bridgeSniffed === link.href) continue;
+            link.dataset.bridgeSniffed = link.href;
+            const old = link.nextElementSibling;
+            if (old?.classList.contains(LINK_CLASS)) old.remove();
             const url = modelUrl(link.href);
             if (url) link.after(chipFor(url));
         }
@@ -271,9 +278,9 @@ if (typeof document !== 'undefined') {
 
     // Catches links added after load, and on Thingiverse also covers navigating between things,
     // opening the Files tab, and crossing the breakpoint — all re-renders rather than page loads.
-    // ponytail: one document-wide observer on every site, rAF-coalesced. Narrow it to a container
+    // TODO(later): one document-wide observer on every site, rAF-coalesced. Narrow it to a container
     // per site only if a page turns out to churn the DOM hard enough to matter.
-    new MutationObserver(schedule).observe(document, { childList: true, subtree: true });
+    new MutationObserver(schedule).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['href'] });
     if (monotone) document.addEventListener('load', schedule, true); // a stylesheet finishing is no mutation
     schedule();
 }
