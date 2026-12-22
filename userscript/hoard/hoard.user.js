@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.34
+// @version      1.35
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -603,7 +603,8 @@ function main() {
             #hoard .filters select { flex: 1 1 0; max-width: none; }
             #hoard .filters input { flex-basis: 100%; }
         }
-        #hoard button, #hoard select, #hoard input { background: #1a1a1d; color: #ddd; border: 1px solid #333; border-radius: 6px; padding: 4px 8px; font: inherit; }
+        #hoard button, #hoard select, #hoard input { background: #1a1a1d; color: #ddd; border: 1px solid #333; border-radius: 6px; box-sizing: border-box; min-height: 32px; padding: 4px 10px; font: inherit; }
+        #hoard :focus-visible, #hoard-view :focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
         #hoard button:hover { background: #26262a; }
         #hoard .status { order: 2; flex-basis: 100%; opacity: .7; font-size: 12px; overflow-wrap: anywhere; }
         #hoard .status:empty { display: none; }
@@ -611,9 +612,9 @@ function main() {
         #hoard .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
         #hoard .tile { position: relative; aspect-ratio: 1; background: #151517; cursor: pointer; overflow: hidden; border-radius: 4px; }
         #hoard .tile img { width: 100%; height: 100%; object-fit: cover; }
-        #hoard .tile span { position: absolute; left: 4px; bottom: 4px; background: #000a; padding: 1px 5px; border-radius: 4px; font-size: 11px; }
-        #hoard .tile.done::after { content: '✓'; position: absolute; top: 4px; right: 6px; }
-        #hoard .tile.sel { outline: 3px solid #8ab4ff; outline-offset: -3px; }
+        #hoard .tile span { position: absolute; left: 4px; bottom: 4px; background: #000a; padding: 1px 5px; border-radius: 4px; font-size: 12px; box-sizing: border-box; max-width: calc(100% - 8px); overflow-wrap: anywhere; }
+        #hoard .tile.done::after { content: '✓'; position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 4px; background: #000a; font-size: 12px; }
+        #hoard .tile.sel::before { content: ''; position: absolute; inset: 0; z-index: 1; border: 3px solid #fff; border-radius: 4px; }
         #hoard .tile.sel img { opacity: .75; }
         #hoard [hidden] { display: none !important; }
         #hoard .selbar { order: 3; flex-basis: 100%; flex-wrap: wrap; }
@@ -621,7 +622,7 @@ function main() {
         #hoard-view .media { flex: 1; display: flex; flex-direction: column; gap: 8px; align-items: center; }
         #hoard-view .media img, #hoard-view .media video { max-width: 100%; max-height: 85vh; }
         #hoard-view .side { width: 320px; color: #ddd; white-space: pre-wrap; font: 13px/1.4 system-ui; }
-        #hoard-view a { color: #8ab4ff; }
+        #hoard-view a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
         #hoard-view .x { position: fixed; top: 12px; right: 16px; z-index: 1; background: #1a1a1d; color: #ddd; border: 1px solid #333;
                          border-radius: 50%; width: 32px; height: 32px; font: 16px system-ui; cursor: pointer; }
     `);
