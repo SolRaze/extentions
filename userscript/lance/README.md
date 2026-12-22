@@ -1,17 +1,18 @@
 lance
 
-claude.ai chat export | usage tracker | enter-as-newline | first-prompt text
+chat export | usage and context pies | enter-as-newline | claude.ai, chat.deepseek.com, venice.ai, search.brave.com/ask
 
 features
-export markdown | json | file yyyymmdd_turns_title
-usage tracker | session, weekly, opus bars over the input
-first-prompt text | one text in settings | mouse or keyboard send | once per chat
-enter inserts newline in the chat input | cmd or ctrl+enter sends | one switch | off = claude's own keys
-lance pill right edge, slot below mark's | click opens export and settings | esc or click outside closes
-update | in settings | checks greasyfork, opens tampermonkey's install page | reload after
+export markdown | json | file yyyymmdd_turns_title | whole chat in one go, no scrolling
+usage pie | claude fullest limit | venice messages left | deepseek and brave publish none
+context pie | tokens in the open chat against the model's window | deepseek exact, the rest about 4 letters a token | brave count only
+enter inserts a newline | cmd or ctrl+enter sends | one switch | off = the site's own keys
+lance pill right edge, slot below mark's | click opens export and switches | esc or click outside closes
 
 gotchas
-trusted types | own policy lance | claude.ai enforces them
+claude and deepseek export from the site's own chat api | reasoning left out | regenerated branches off screen left out
+venice and brave export from the page
+claude and deepseek windows are fixed numbers in the script | venice sends its own
 
 selftest node selftest.js
 

@@ -1,219 +1,248 @@
 // ==UserScript==
 // @name         lance
 // @namespace    https://github.com/SolRaze/extentions/blob/main/userscript/lance
-// @version      1.7
-// @description  claude.ai chat export, usage tracker, enter-as-newline, first-prompt text
+// @version      2.0
+// @description  chat export, usage and context pies, enter-as-newline on claude, deepseek, venice and brave ask
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
 // @supportURL   https://github.com/SolRaze/extentions/issues
 // @license      MIT
 // @icon         data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMjIgMjIiIGZpbGw9ImN1cnJlbnRDb2xvciIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cGF0aCBkPSJNNSAxOUgzVjE3SDRWMTZINVYxNUg2VjE0SDVWMTNINlYxMkg3VjExSDlWMTBIMTBWOUgxMVY4SDEzVjdIMTRWNkgxNVY1SDE2VjRIMThWM0gxOVY0SDE4VjZIMTdWN0gxNlY4SDE1VjlIMTRWMTFIMTNWMTJIMTJWM TNIMTFWMTVIMTBWMTZIOVYxN0g4VjE2SDdWMTdINlYxOEg1WiIvPjwvc3ZnPg==
 // @include      *://claude.ai/*
+// @include      *://chat.deepseek.com/*
+// @include      *://venice.ai/*
+// @include      *://search.brave.com/ask*
 // @noframes
 // @run-at       document-idle
 // @grant        GM_setValue
 // @grant        GM_getValue
-// @grant        GM_registerMenuCommand
-// @grant        GM_xmlhttpRequest
-// @grant        GM_openInTab
-// @connect      greasyfork.org
 // @downloadURL https://update.greasyfork.org/scripts/592831/lance.user.js
 // @updateURL https://update.greasyfork.org/scripts/592831/lance.meta.js
 // ==/UserScript==
 
 // Pure helpers (exported for selftest)
-// Dotted versions compared numerically: 1.10 is newer than 1.9.
-const newer = (a, b) => {
-    const x = a.split('.').map(Number), y = b.split('.').map(Number);
-    for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
-    return false;
-};
-// Text put in front of the first prompt of a chat. '' when there is none or the input already starts with it.
-const injectPrefix = (prepend, cur) => !prepend || cur.startsWith(prepend.trim()) ? '' : prepend + '\n\n';
 // yyyymmdd_turns_title, turns zero-padded to 4 so a folder sorts by date then length
 const makeFilename = (title, turns, d = new Date()) =>
     `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(turns).padStart(4, '0')}_${title}`;
 
-if (typeof module !== 'undefined') module.exports = { newer, injectPrefix, makeFilename };
+// [{ role, text }] to [{ q, a }]: every reply goes under the user message before it, an unanswered prompt keeps an empty a.
+const group = (msgs) => {
+    const pairs = [];
+    for (const m of msgs) {
+        if (m.role === 'user') pairs.push({ q: m.text, a: '' });
+        else {
+            if (!pairs.length) pairs.push({ q: '', a: '' });
+            const p = pairs[pairs.length - 1];
+            p.a = [p.a, m.text].filter(Boolean).join('\n\n');
+        }
+    }
+    return pairs;
+};
+
+// Edited and regenerated messages make a tree; this is the branch on screen, root first.
+const branch = (list, id, parent, leaf) => {
+    const all = new Map(list.map(m => [m[id], m])), out = [];
+    for (let m = all.get(leaf) || list[list.length - 1]; m && all.delete(m[id]); m = all.get(m[parent])) out.unshift(m);
+    return out;
+};
+
+const fence = (code, lang = '') => {
+    const f = '`'.repeat(Math.max(3, ...(code.match(/`+/g) || []).map(t => t.length + 1)));
+    return `\n\n${f}${lang}\n${code.replace(/\n$/, '')}\n${f}\n\n`;
+};
+
+// Dom to markdown. Blocks carry their own blank lines; joining keeps the larger gap, so text inside a fence is never touched.
+const join = (parts) => parts.reduce((a, b) => {
+    if (a.endsWith('\n') || !a) b = b.replace(/^ +/, '');
+    if (b.startsWith('\n')) a = a.replace(/ +$/, '');
+    const t = /\n*$/.exec(a)[0].length, h = /^\n*/.exec(b)[0].length;
+    return a.slice(0, a.length - t) + '\n'.repeat(Math.max(t, h)) + b.slice(h);
+}, '');
+const rowsOf = (n) => [...n.childNodes].flatMap(c => c.tagName === 'TR' ? [c] : c.nodeType === 1 ? rowsOf(c) : []);
+function md(n) {
+    if (n.nodeType === 3) return n.textContent.replace(/\s+/g, ' ');
+    if (n.nodeType !== 1) return '';
+    const tag = n.tagName.toUpperCase(), cls = n.getAttribute('class') || '';
+    if (/^(BUTTON|SVG|STYLE|SCRIPT)$/.test(tag) || /\bcode-block-header\b/.test(cls)) return '';
+    if (/\bkatex(-display)?\b/.test(cls)) {
+        const tex = n.querySelector('annotation')?.textContent.trim();
+        if (tex) return /\bkatex-display\b/.test(cls) ? `\n\n$$\n${tex}\n$$\n\n` : `$${tex}$`;
+    }
+    if (tag === 'PRE') {
+        const lang = /language-([\w+#-]+)/.exec([cls, ...[...n.childNodes].map(c => c.getAttribute?.('class') || '')].join(' '))?.[1]
+            || n.closest?.('.codeblock')?.querySelector('.code-block-header span')?.textContent.trim();
+        const code = [...n.childNodes].find(c => c.tagName === 'CODE') || n;
+        return fence(code.textContent, lang);
+    }
+    if (tag === 'CODE') return '`' + n.textContent + '`';
+    if (tag === 'BR') return '\n';
+    if (tag === 'HR') return '\n\n---\n\n';
+    if (tag === 'IMG') return `![${n.getAttribute('alt') || ''}](${n.src || n.getAttribute('src') || ''})`;
+    if (tag === 'TABLE') {
+        const rows = rowsOf(n).map(r => [...r.childNodes].filter(c => /^T[HD]$/.test(c.tagName))
+            .map(c => md(c).trim().replace(/\s*\n\s*/g, ' ').replace(/\|/g, '\\|')));
+        if (!rows.length) return '';
+        const line = (r) => `| ${r.join(' | ')} |`;
+        return `\n\n${[line(rows[0]), line(rows[0].map(() => '---')), ...rows.slice(1).map(line)].join('\n')}\n\n`;
+    }
+    if (tag === 'UL' || tag === 'OL') {
+        let i = parseInt(n.getAttribute('start') ?? 1, 10) || 0;
+        const items = [...n.childNodes].filter(c => c.tagName === 'LI').map(li => {
+            const mark = tag === 'OL' ? `${i++}. ` : '- ';
+            return mark + md(li).trim().replace(/\n(?=[^\n])/g, '\n' + ' '.repeat(mark.length));
+        });
+        const gap = n.parentNode?.tagName === 'LI' ? '\n' : '\n\n';
+        return gap + items.join('\n') + gap;
+    }
+    const t = join([...n.childNodes].map(md));
+    if (!t.trim()) return tag === 'SPAN' ? t : '';
+    if (tag === 'STRONG' || tag === 'B') return `**${t}**`;
+    if (tag === 'EM' || tag === 'I') return `*${t}*`;
+    if (tag === 'A') return n.href ? `[${t.trim()}](${n.href})` : t;
+    if (/^H[1-6]$/.test(tag)) return `\n\n${'#'.repeat(+tag[1])} ${t.trim()}\n\n`;
+    if (tag === 'BLOCKQUOTE') return `\n\n${t.trim().replace(/^/gm, '> ')}\n\n`;
+    if (/^(P|DIV|SECTION|ARTICLE|DETAILS|SUMMARY)$/.test(tag)) return `\n\n${t.trim()}\n\n`;
+    return t;
+}
+const toMd = (n) => md(n).trim();
+
+// Claude and deepseek serve the chat as raw markdown. Reasoning is left out; files written by a tool are kept as code.
+const claudeText = (m) => [
+    ...[...(m.attachments || []), ...(m.files || [])].map(f => f.file_name && `file: \`${f.file_name}\``),
+    ...(m.content?.length ? m.content : [{ type: 'text', text: m.text }]).map(b => b.type === 'text' ? b.text
+        : b.type === 'tool_use' && typeof (b.input?.content ?? b.input?.file_text) === 'string'
+            ? `${b.input.title || b.input.path || b.name}${fence(b.input.content ?? b.input.file_text)}`.trim() : ''),
+].filter(Boolean).join('\n\n');
+const deepseekText = (m) => [
+    ...(m.files || []).map(f => f.file_name && `file: \`${f.file_name}\``),
+    ...(m.fragments?.length ? m.fragments.filter(f => /^(REQUEST|RESPONSE|TEMPLATE_RESPONSE)$/.test(f.type)).map(f => f.content) : [m.content]),
+].filter(Boolean).join('\n\n');
+
+if (typeof module !== 'undefined') module.exports = { makeFilename, group, branch, toMd, claudeText, deepseekText };
 else (function () {
     'use strict';
-
-    // claude.ai enforces trusted types; every html string goes through lance's own policy
-    let policy = null;
-    try { policy = window.trustedTypes?.createPolicy('lance', { createHTML: s => s }) || null; } catch (_) {}
-    const trusted = (s) => policy ? policy.createHTML(s) : s;
-    const setHTML = (el, s) => { el.innerHTML = trusted(s); };
 
     const qs = (sel, root = document) => root.querySelector(sel);
     const qsa = (sel, root = document) => [...root.querySelectorAll(sel)];
 
-    // sites is the store of 1.3 and earlier: read when no flat settings exist yet, kept so its saved prompts stay in storage.
-    const DEFAULTS = { enterNewline: true, injectionEnabled: false, usageTracker: true, prepend: '' };
-    function loadCfg() {
-        try {
-            const c = JSON.parse(GM_getValue("lance_cfg") || '{}');
-            const s = c.sites?.claude;
-            if (!s || c.enterNewline !== undefined) return { ...DEFAULTS, ...c };
-            const picked = s.savedPrompts?.find(p => p.title === s.selectedPrompt && p.enabled !== false);
-            return { ...DEFAULTS, enterNewline: c.global?.enterNewline ?? true, injectionEnabled: !!s.injectionEnabled, usageTracker: s.usageTracker ?? true,
-                prepend: [s.prepend, picked?.content].filter(Boolean).join('\n\n'), sites: c.sites };
-        } catch (_) {
-            return { ...DEFAULTS };
-        }
-    }
-    function saveCfg(c) { GM_setValue("lance_cfg", JSON.stringify(c)); }
-    const CFG = loadCfg();
+    const store = (() => { try { return JSON.parse(GM_getValue('lance_cfg') || '{}'); } catch (_) { return {}; } })();
+    const CFG = { ...store, enterNewline: store.enterNewline ?? true, usageTracker: store.usageTracker ?? true };
+    const saveCfg = () => GM_setValue('lance_cfg', JSON.stringify(CFG));
 
-    const getChatInput = () => qs('div.ProseMirror') || qs('[contenteditable="true"][data-placeholder]');
-    const findSubmit = () => qs('button[aria-label*="Send"]');
+    const jget = async (url, headers) => {
+        const r = await fetch(url, { credentials: 'include', headers });
+        if (!r.ok) throw new Error(`${new URL(url, location.href).pathname.split('/').pop()} ${r.status}`);
+        return r.json();
+    };
+    const chatId = () => /\/(?:chat|s)\/([0-9a-f-]{36})/.exec(location.pathname)?.[1];
+    const about = (msgs) => Math.round(msgs.reduce((n, m) => n + m.text.length, 0) / 4);
+    const until = (t) => {
+        const m = Math.round((new Date(t) - Date.now()) / 60000);
+        return m < 60 ? `${Math.max(m, 1)} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} d`;
+    };
 
-    function prependToInput(el, prefix) {
-        el.focus();
-        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-        const firstText = walker.nextNode();
-        const sel = window.getSelection();
-        if (!sel) return;
-        const range = document.createRange();
-        if (firstText) range.setStart(firstText, 0);
-        else range.setStart(el, 0);
-        range.collapse(true);
-        sel.removeAllRanges();
-        sel.addRange(range);
-        const ok = document.execCommand('insertText', false, prefix);
-        if (!ok) {
-            try {
-                const dt = new DataTransfer();
-                dt.setData('text/plain', prefix);
-                el.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
-            } catch(_) {
-                el.textContent = prefix + (el.textContent || '');
-                el.dispatchEvent(new InputEvent('input', { bubbles: true }));
-            }
-        }
-    }
+    // read(): the open chat as { title, msgs, tokens, window, exact }, null when none is open. window 0 = the site does not say.
+    // usage(): [{ label, pct, text, note }], text is what the pie shows. Sites without it publish no limit.
+    let org = null;
+    const claudeOrg = async () => org ??= (await jget('/api/organizations')).find(o => o.capabilities?.includes('chat'))?.uuid;
+    // Chat windows from support.claude.com article 8606394; claude.ai does not send them with the chat.
+    const claudeWindow = (model = '') => /(opus|sonnet|fable)-5/.test(model) ? 1e6 : /opus-4-[678]/.test(model) ? 5e5 : 2e5;
+    let veniceModels = null;
 
-    // The first prompt of a chat is one sent while the page holds no user message yet, so a new chat in the same tab gets it too
-    function applyInjectionIfNeeded() {
-        if (!CFG.injectionEnabled || qs('[data-testid="user-message"]')) return;
-        const el = getChatInput();
-        const cur = el && (el.innerText || el.textContent || '').trim();
-        if (!cur) return;
-        const prefix = injectPrefix(CFG.prepend, cur);
-        if (prefix) prependToInput(el, prefix);
-    }
+    const SITES = {
+        'claude.ai': {
+            name: 'claude', input: 'div.ProseMirror',
+            async read() {
+                const id = chatId();
+                if (!id) return null;
+                const c = await jget(`/api/organizations/${await claudeOrg()}/chat_conversations/${id}?tree=True&rendering_mode=messages&render_all_tools=true`);
+                const msgs = branch(c.chat_messages, 'uuid', 'parent_message_uuid', c.current_leaf_message_uuid)
+                    .map(m => ({ role: m.sender === 'human' ? 'user' : 'assistant', text: claudeText(m) }));
+                return { title: c.name, msgs, tokens: about(msgs), window: claudeWindow(c.model) };
+            },
+            async usage() {
+                const u = await jget(`/api/organizations/${await claudeOrg()}/usage`);
+                return (u.limits || []).map(l => ({ label: l.kind.replace('_all', '').replace(/_/g, ' '), pct: l.percent, text: `${Math.round(l.percent)}%`, note: l.resets_at ? `resets in ${until(l.resets_at)}` : '' }));
+            },
+        },
+        'chat.deepseek.com': {
+            name: 'deepseek', input: 'textarea',
+            async read() {
+                const id = chatId();
+                if (!id) return null;
+                const token = JSON.parse(localStorage.getItem('userToken') || '{}').value;
+                const d = (await jget(`/api/v0/chat/history_messages?chat_session_id=${id}`, { Authorization: `Bearer ${token}` })).data?.biz_data;
+                if (!d?.chat_messages) throw new Error('deepseek sent no messages');
+                const path = branch(d.chat_messages, 'message_id', 'parent_id', d.chat_session.current_message_id);
+                const msgs = path.map(m => ({ role: m.role === 'USER' ? 'user' : 'assistant', text: deepseekText(m) }));
+                const used = Math.max(0, ...path.map(m => m.accumulated_token_usage || 0));
+                return { title: d.chat_session.title, msgs, tokens: used || about(msgs), exact: !!used, window: 1e6 };
+            },
+        },
+        'venice.ai': {
+            name: 'venice', input: 'textarea',
+            async read() {
+                const msgs = qsa('.prose.whitespace-normal').map(e => ({ role: e.closest('.assistant') ? 'assistant' : 'user', text: toMd(e) }));
+                if (!msgs.length) return null;
+                veniceModels ??= (await jget('https://outerface.venice.ai/api/app/models?matureFilter=true&onlySafeVenice=true')).text.models;
+                const shown = new Set(qsa('button').map(b => b.innerText.trim()));
+                const model = veniceModels.find(m => shown.has(m.friendly_name)) || veniceModels.find(m => m.default);
+                return { msgs, tokens: about(msgs), window: model?.maxContextLength || 0 };
+            },
+            // Only the messages left are sent, so the full amount is the most ever seen left.
+            async usage() {
+                const c = (await jget('https://outerface.venice.ai/api/inference/rate-limits')).chat;
+                if (c?.remaining == null) return [];
+                const max = Math.max(CFG.veniceMax || 1, c.remaining);
+                if (max !== CFG.veniceMax) { CFG.veniceMax = max; saveCfg(); }
+                return [{ label: 'messages left', pct: Math.round(100 - c.remaining / max * 100), text: String(c.remaining), note: `resets in ${until(c.resetAt)}` }];
+            },
+        },
+        'search.brave.com': {
+            name: 'brave', input: 'textarea',
+            async read() {
+                const msgs = qsa('.message.user .user-bubble-text, .message.assistant')
+                    .map(e => e.matches('.assistant') ? { role: 'assistant', text: toMd(e) } : { role: 'user', text: e.innerText.trim() });
+                return msgs.length ? { msgs, tokens: about(msgs), window: 0 } : null;
+            },
+        },
+    };
+    const SITE = SITES[location.hostname.replace(/^www\./, '')];
+    if (!SITE) return;
 
-    function getEventTarget(e) { return e.composedPath ? e.composedPath()[0] || e.target : e.target; }
-
-    window.addEventListener("keydown", e => {
-        if (e.key !== "Enter" || e.altKey || e.isComposing || e.keyCode === 229) return;
-        const t = getEventTarget(e);
-        const input = getChatInput();
-        if (!input || !(input === t || input.contains(t))) return;
-        const plain = !e.ctrlKey && !e.shiftKey && !e.metaKey;
-        if (!CFG.enterNewline) {
-            if (plain) applyInjectionIfNeeded();
-            return;
-        }
-        if (plain) {
-            e.preventDefault();
-            e.stopPropagation();
-            const ev = new KeyboardEvent("keydown", { key: "Enter", code: "Enter", shiftKey: true, bubbles: true, cancelable: true });
+    // Enter makes a line, cmd or ctrl + enter hands the site its own plain enter. Synthetic keys pass through untouched.
+    window.addEventListener('keydown', e => {
+        if (!CFG.enterNewline || !e.isTrusted || e.key !== 'Enter' || e.altKey || e.shiftKey || e.isComposing || e.keyCode === 229) return;
+        const t = e.composedPath()[0];
+        if (!t.closest?.(SITE.input)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const press = (shiftKey) => {
+            const ev = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, shiftKey, bubbles: true, cancelable: true, composed: true });
             t.dispatchEvent(ev);
-            if (!ev.defaultPrevented) document.execCommand("insertParagraph");
-        } else if (e.metaKey !== e.ctrlKey) {
-            const sb = findSubmit();
-            if (!sb || sb.disabled) return;
-            e.preventDefault();
-            e.stopPropagation();
-            applyInjectionIfNeeded();
-            sb.click();
-        }
-    }, true);
-    // a send by mouse injects too: capture runs before the site's own click handler reads the input
-    window.addEventListener("click", e => {
-        const sb = findSubmit();
-        if (sb && sb.contains(getEventTarget(e))) applyInjectionIfNeeded();
+            return ev.defaultPrevented;
+        };
+        if (e.metaKey || e.ctrlKey) press(false);
+        else if (t.tagName === 'TEXTAREA') document.execCommand('insertText', false, '\n');
+        else if (!press(true)) document.execCommand('insertParagraph');
     }, true);
 
-    // ---- export functions ----
-    function sanitize(t) { return (t || document.title || "Export").trim().replace(/[\/\\\?\%\*\:\|"<>\.]/g, "_"); }
-
-    function toMd(html) {
-        const doc = new DOMParser().parseFromString(trusted(html), "text/html");
-        qsa("span.katex-html", doc).forEach(e => e.remove());
-        qsa("mrow", doc).forEach(e => e.remove());
-        qsa('annotation[encoding="application/x-tex"]', doc).forEach(e => e.replaceWith(e.closest(".katex-display") ? `\n$$\n${e.textContent.trim()}\n$$\n` : `$${e.textContent.trim()}$`));
-        const rp = (el, txt) => el.parentNode.replaceChild(document.createTextNode(txt), el);
-        qsa("strong,b", doc).forEach(e => rp(e, `**${e.textContent}**`));
-        qsa("em,i", doc).forEach(e => rp(e, `*${e.textContent}*`));
-        qsa("p code", doc).forEach(e => rp(e, `\`${e.textContent}\``));
-        qsa("a", doc).forEach(e => rp(e, `[${e.textContent}](${e.href})`));
-        qsa("img", doc).forEach(e => rp(e, `![${e.alt}](${e.src})`));
-        qsa("pre", doc).forEach(pre => {
-            const code = qs("code", pre);
-            const type = code ? Array.from(code.classList).find(c => c.startsWith("language-"))?.replace("language-","") || "" : "";
-            pre.textContent = `\n\`\`\`${type}\n${code ? code.textContent : pre.textContent}\n\`\`\`\n`;
-        });
-        qsa("ul", doc).forEach(ul => rp(ul, "\n" + qsa(":scope>li", ul).map(li => `- ${li.textContent.trim()}`).join("\n")));
-        qsa("ol", doc).forEach(ol => rp(ol, "\n" + qsa(":scope>li", ol).map((li, i) => `${i+1}. ${li.textContent.trim()}`).join("\n")));
-        for (let i = 1; i <= 6; i++) qsa(`h${i}`, doc).forEach(h => rp(h, `\n${"#".repeat(i)} ${h.textContent}\n`));
-        qsa("p", doc).forEach(p => rp(p, `\n${p.textContent}\n`));
-        return doc.body.textContent.trim();
-    }
-
-    function extractAttachments(msgEl) {
-        const seen = new Set(), out = [];
-        qsa("img[src]", msgEl).forEach(img => {
-            const src = img.src || "";
-            if (src && !seen.has(src) && !src.includes("avatar") && !src.includes("icon") && src !== window.location.href) {
-                seen.add(src);
-                out.push({ name: img.alt || "image", type: "image", src });
-            }
-        });
-        qsa('[data-testid*="file-thumbnail"],[class*="FileAttachment"],[class*="file-name"],[class*="attachment-name"]', msgEl).forEach(el => {
-            const name = (el.querySelector('[class*="name"],span,p') || el).textContent.trim();
-            if (name && name.length < 200 && !seen.has(name)) {
-                seen.add(name);
-                out.push({ name, type: "file", src: null });
-            }
-        });
-        return out;
-    }
-    function renderAttachmentsMd(a) {
-        if (!a.length) return "";
-        return "\n**attachments:**\n" + a.map(x => x.type === "image" ? `![${x.name}](${x.src})` : `- \`${x.name}\``).join("\n") + "\n";
-    }
-
-    function mdDoc(title, pairs) {
-        const yaml = ["---",
-            `title: "${title}"`,
-            `date: "${new Date().toISOString()}"`,
-            `source: claude`,
-            `url: "${document.URL}"`,
-            `turns: ${pairs.length}`,
-            "---", "", ""].join("\n");
-        return yaml + pairs.map(p => `## user\n\n${p.q.trim()}\n\n## assistant\n\n${p.a.trim()}\n\n---\n\n`).join("");
-    }
-
-    function anchorSave(text, mime, filename) {
+    // ---- export ----
+    function save(text, mime, filename) {
         const u = URL.createObjectURL(new Blob([text], { type: mime }));
-        const a = Object.assign(document.createElement("a"), { href: u, download: filename });
+        const a = Object.assign(document.createElement('a'), { href: u, download: filename });
         document.body.appendChild(a); a.click();
-        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(u); }, 0);
+        setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 1000);
     }
-
-    function fileExport(fmt) {
-        const res = qsa('[data-testid="user-message"],.font-claude-response');
-        if (!res.length) return;
-        const title = sanitize(document.title), pairs = [];
-        const md = el => toMd(el.innerHTML);
-        for (let i = 0; i < res.length - 1; i += 2) {
-            const att = fmt === "md" ? extractAttachments(res[i]) : [];
-            pairs.push({ q: md(res[i]) + (att.length ? renderAttachmentsMd(att) : ''), a: md(res[i + 1]) });
-        }
+    async function fileExport(fmt) {
+        const chat = await SITE.read();
+        if (!chat?.msgs.length) throw new Error('no chat open');
+        const pairs = group(chat.msgs);
+        const title = (chat.title || pairs[0].q || SITE.name).trim().replace(/[\/\\?%*:|"<>.\s]+/g, '_').slice(0, 60);
         const name = `${makeFilename(title, pairs.length)}.${fmt}`;
-        if (fmt === "json") anchorSave(JSON.stringify(pairs, null, 2), "application/json", name);
-        else anchorSave(mdDoc(title, pairs), "text/markdown", name);
+        if (fmt === 'json') return save(JSON.stringify(pairs, null, 2), 'application/json', name);
+        const top = ['---', `title: ${JSON.stringify(title)}`, `date: "${new Date().toISOString()}"`, `source: ${SITE.name}`, `url: ${JSON.stringify(location.href)}`, `turns: ${pairs.length}`, '---', '', ''].join('\n');
+        save(top + pairs.map(p => `## user\n\n${p.q.trim()}\n\n## assistant\n\n${p.a.trim()}\n\n---\n\n`).join(''), 'text/markdown', name);
     }
 
     // Side pill: a tab on the right edge that opens this script's panel, in a closed shadow root so site css cannot reach it.
@@ -249,304 +278,92 @@ else (function () {
         return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
     }
 
-    // The pill opens a small menu beside it, kept in the pill's shadow root.
+    // The pill opens a small menu beside it, kept in the pill's shadow root. The pies float under the pill.
     const MENU_CSS = `
-    .menu { position: fixed; right: 30px; top: calc(50% - 28px); z-index: 2147483646; display: flex; flex-direction: column; gap: 1px;
-        min-width: 160px; padding: 4px; background: #1c1c20; border: 1px solid #ffffff12; border-radius: 12px; box-shadow: 0 12px 40px #0009; }
-    .menu[hidden] { display: none; }
+    .menu { position: fixed; right: 44px; top: calc(50% - 28px); z-index: 2147483646; display: flex; flex-direction: column; gap: 1px;
+        min-width: 200px; padding: 4px; background: #1c1c20; border: 1px solid #ffffff12; border-radius: 12px; box-shadow: 0 12px 40px #0009; }
+    .menu[hidden], .pies[hidden], .pie[hidden] { display: none; }
     .menu button { all: unset; position: static; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: #e4e4e8bf; font: 500 12px system-ui, sans-serif; white-space: nowrap; }
     .menu button:hover, .menu button:focus-visible { background: #ffffff12; color: #fff; }
     .menu button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: -2px; }
+    .note { padding: 8px 12px; color: #a1a1aa; font: 12px/1.6 system-ui, sans-serif; white-space: pre-line; }
+    .note:empty { display: none; }
+    .pies { position: fixed; right: 4px; top: calc(50% + 100px); z-index: 2147482999; display: grid; gap: 6px; cursor: pointer; }
+    .pie { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 1px #ffffff24, 0 2px 8px #0006;
+        background: radial-gradient(#1a1a1d 0 56%, #0000 58%), conic-gradient(var(--c) calc(var(--p) * 1%), #4a4a52 0) #1a1a1d;
+        color: #f4f4f5; font: 600 10px/1 system-ui, sans-serif; }
     `;
-    function buildPill() {
-        const menu = document.createElement('div');
-        menu.className = 'menu'; menu.hidden = true;
-        const pill = sidePill('lance-pill', 'lance', 1, 'lance menu', () => show(menu.hidden));
-        const show = (on) => { menu.hidden = !on; pill.open(on); if (on) menu.firstChild.focus(); };
-        const item = (label, fn) => {
-            const b = document.createElement('button');
-            b.type = 'button'; b.textContent = label;
-            b.onclick = () => { show(false); fn(); };
-            return b;
-        };
-        menu.append(item('export markdown', () => fileExport('md')), item('export json', () => fileExport('json')), item('settings', openDashboard));
-        const style = document.createElement('style');
-        style.textContent = MENU_CSS;
-        pill.root.append(style, menu);
-        document.addEventListener('mousedown', e => { if (!menu.hidden && !e.composedPath().includes(pill.host)) show(false); }, true);
-        document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { show(false); pill.btn.focus(); } }, true);
+    const short = (n) => n >= 1e6 ? `${+(n / 1e6).toFixed(1)}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n);
+    const el = (cls) => Object.assign(document.createElement('div'), { className: cls });
+
+    const menu = el('menu'), note = el('note'), pies = el('pies'), usagePie = el('pie'), contextPie = el('pie');
+    menu.hidden = true;
+    const pill = sidePill('lance-pill', 'lance', 1, 'lance menu', () => show(menu.hidden));
+    const show = (on) => { menu.hidden = !on; pill.open(on); if (on) { refresh(true); qs('button', menu).focus(); } };
+    const item = (label, fn) => {
+        const b = Object.assign(document.createElement('button'), { type: 'button', textContent: label });
+        b.onclick = () => fn(b);
+        menu.append(b);
+    };
+    const exportItem = (fmt, label) => item(label, () => fileExport(fmt).then(() => show(false), e => { note.textContent = `export failed: ${e.message}`; }));
+    const toggleItem = (key, label) => {
+        const text = () => `${label}: ${CFG[key] ? 'on' : 'off'}`;
+        item(text(), b => { CFG[key] = !CFG[key]; saveCfg(); b.textContent = text(); refresh(true); });
+    };
+    menu.append(note);
+    exportItem('md', 'export markdown');
+    exportItem('json', 'export json');
+    toggleItem('enterNewline', 'enter makes a new line');
+    toggleItem('usageTracker', 'usage and context pies');
+    pies.append(usagePie, contextPie);
+    pies.onclick = () => show(menu.hidden);
+    const style = document.createElement('style');
+    style.textContent = MENU_CSS;
+    pill.root.append(style, menu, pies);
+    document.addEventListener('mousedown', e => { if (!menu.hidden && !e.composedPath().includes(pill.host)) show(false); }, true);
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { show(false); pill.btn.focus(); } }, true);
+
+    function draw(pie, pct, text, title) {
+        pie.hidden = false;
+        pie.style.setProperty('--p', Math.min(100, Math.max(0, pct)));
+        pie.style.setProperty('--c', pct >= 90 ? '#f87171' : pct >= 70 ? '#fbbf24' : '#60a5fa');
+        pie.textContent = text;
+        pie.title = title;
+        pie.setAttribute('role', 'img');
+        pie.setAttribute('aria-label', title);
     }
 
-    // ---- claude usage tracker ----
-    const UT = (() => {
-
-        const ID = 'lance-cut', SID = 'lance-cut-style', API = '/api/organizations';
-        const POLL = 60000, HOVER_REFRESH = 30000, MIN_GAP = 15000, WARN = 60, DANGER = 80;
-        const A = 'lance-cut-anchor', H = 'lance-cut-hover';
-        const ROWS = [['five_hour', 'current session'], ['seven_day', 'weekly limit (all)'], ['seven_day_opus', 'weekly limit (opus)']];
-        const S = { org: null, inflight: null, last: null, lastAt: 0, anchor: null, ui: null, poll: 0, sched: 0, mo: null };
-        const clamp = v => (v = +v || 0) < 0 ? 0 : v > 100 ? 100 : v;
-        const fmt = iso => {
-            if (!iso) return 'n/a';
-            const m = Math.round((new Date(iso).getTime() - Date.now()) / 60000);
-            if (m < 1) return 'resetting soon';
-            if (m < 60) return `in ${m} min`;
-            const h = (m / 60) | 0;
-            return h < 24 ? `in ${h} hr` : `in ${(h / 24) | 0} days`;
+    // The fullest limit is the one that stops the chat, so it is the one on the pie. The chat is read again only once its page changed.
+    const S = { href: '', at: 0, seen: '', usage: '', context: '' };
+    async function refresh(force) {
+        pies.hidden = !CFG.usageTracker;
+        if (!CFG.usageTracker) { S.usage = S.context = note.textContent = ''; return; }
+        const href = location.href;
+        if (href !== S.href) { contextPie.hidden = true; S.context = ''; S.seen = ''; }
+        S.href = href; S.at = Date.now();
+        const usage = async () => {
+            const rows = SITE.usage ? await SITE.usage() : [];
+            usagePie.hidden = !rows.length;
+            S.usage = rows.map(r => `${r.label} ${r.text}${r.note ? ` | ${r.note}` : ''}`).join('\n');
+            if (rows.length) { const top = rows.reduce((a, b) => b.pct > a.pct ? b : a); draw(usagePie, top.pct, top.text, `usage\n${S.usage}`); }
         };
-        const jget = u => fetch(u, { credentials: 'include' }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
-
-        async function orgId() { if (S.org) return S.org; const orgs = await jget(API); return (S.org = orgs?.[0]?.uuid ?? null); }
-        function getUsage(force) {
-            const now = Date.now();
-            if (!force && now - S.lastAt < MIN_GAP) return Promise.resolve(S.last);
-            if (S.inflight) return S.inflight;
-            return (S.inflight = (async () => {
-                try {
-                    const id = await orgId();
-                    if (!id) return S.last;
-                    const d = await jget(`${API}/${id}/usage`);
-                    if (d) { S.last = d; S.lastAt = Date.now(); }
-                    return S.last;
-                } catch (e) { S.org = null; return S.last; } finally { S.inflight = null; }
-            })());
-        }
-
-        function injectStyle() {
-            if (document.getElementById(SID)) return;
-            const s = document.createElement('style'); s.id = SID;
-            s.textContent = `
-#${ID}{position:absolute;inset:auto 16px -15px;z-index:30;font-family:var(--font-ui,system-ui,-apple-system,sans-serif);color:hsl(var(--text-100))}
-#${ID} .t{height:12px;display:flex;align-items:center;cursor:pointer}
-#${ID} .b{width:100%;height:3px;background:hsla(var(--border-300)/.12);border-radius:999px;overflow:hidden;transition:height .16s}
-#${ID} .t:hover .b{height:4px}
-#${ID} .f{height:100%;width:0%;background:hsl(var(--brand-000));transition:width .25s}
-#${ID} .fw{background:hsl(var(--warning-100))}
-#${ID} .fd{background:hsl(var(--danger-100))}
-#${ID} .p{position:absolute;bottom:14px;left:0;right:0;background:hsl(var(--bg-000));border-radius:16px;display:flex;flex-direction:column;gap:10px;padding:12px 14px 10px;box-shadow:0 .25rem 1.25rem hsl(var(--always-black)/3.5%),0 0 0 .5px hsla(var(--border-300)/.15);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(8px);transition:opacity .16s,transform .16s,visibility 0s linear .16s}
-#${ID} .t:hover + .p{opacity:1;visibility:visible;transform:translateY(0);transition:opacity .16s,transform .16s}
-#${ID} .hh{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-bottom:6px;font-size:13px}
-#${ID} .l{font-weight:550;color:hsl(var(--text-100))}
-#${ID} .m{font-size:12px;font-weight:430;color:hsl(var(--text-500));white-space:nowrap}
-#${ID} .k{width:100%;height:6px;background:hsla(var(--border-300)/.12);border-radius:999px;overflow:hidden}
-.${A}{transition:background-color .2s,box-shadow .2s,border-color .2s}
-.${A}.${H}{background-color:transparent!important;box-shadow:none!important;border-color:transparent!important}
-.${A}>:not(#${ID}){transition:opacity .2s}
-.${A}.${H}>:not(#${ID}){opacity:0!important;pointer-events:none!important}`;
-            document.head.appendChild(s);
-        }
-
-        function clsFor(p) { return p > DANGER ? 'f fd' : p > WARN ? 'f fw' : 'f'; }
-        function setFill(el, p) { const sp = '' + p; if (el.dataset.p !== sp) { el.dataset.p = sp; el.style.width = sp + '%'; const c = clsFor(p); if (el.className !== c) el.className = c; } }
-
-        function buildUI() {
-            const root = document.createElement('div'); root.id = ID;
-            setHTML(root, `<div class="t"><div class="b"><div class="f" data-role="tf"></div></div></div><div class="p">${ROWS.map(([,label], i) => `<div class="r" data-i="${i}"><div class="hh"><span class="l">${label}</span><span class="m" data-role="m"></span></div><div class="k"><div class="f" data-role="f"></div></div></div>`).join('')}</div>`);
-            const tf = root.querySelector('[data-role="tf"]');
-            const rEls = [...root.querySelectorAll('.r')];
-            const metas = rEls.map(r => r.querySelector('[data-role="m"]'));
-            const fills = rEls.map(r => r.querySelector('[data-role="f"]'));
-            root.addEventListener('pointerenter', () => { S.anchor && S.anchor.classList.add(H); if (Date.now() - S.lastAt > HOVER_REFRESH) doRefresh(1); }, { passive: true });
-            root.addEventListener('pointerleave', () => { S.anchor && S.anchor.classList.remove(H); }, { passive: true });
-            return { root, tf, rEls, metas, fills };
-        }
-
-        function render(d) {
-            if (!S.ui || !d) return;
-            setFill(S.ui.tf, clamp(d?.five_hour?.utilization));
-            for (let i = 0; i < ROWS.length; i++) {
-                const key = ROWS[i][0];
-                const b = d?.[key];
-                const row = S.ui.rEls[i];
-                if (!b) { row.hidden = true; continue; }
-                row.hidden = false;
-                const p = clamp(b.utilization);
-                setFill(S.ui.fills[i], p);
-                const t = `${p}% · ${fmt(b.resets_at)}`;
-                const m = S.ui.metas[i];
-                if (m.dataset.t !== t) { m.dataset.t = t; m.textContent = t; }
-            }
-        }
-
-        async function doRefresh(force) { if (!S.ui || (!force && document.hidden)) return; render(await getUsage(!!force)); }
-
-        function findAnchor() {
-            const ed = document.querySelector('[contenteditable="true"].tiptap'); if (!ed) return null;
-            const fs = ed.closest('fieldset'); if (!fs) return null;
-            return fs.querySelector('div[class*="bg-bg-000"][class*="rounded-[20px]"]') || fs;
-        }
-
-        function attach() {
-            if (!CFG.usageTracker) { document.getElementById(ID)?.remove(); return; }
-            const a = findAnchor(); if (!a) return;
-            const existing = document.getElementById(ID);
-            if (a === S.anchor && existing && a.contains(existing)) return;
-            existing?.remove();
-            a.classList.add(A);
-            if (getComputedStyle(a).position === 'static') a.style.position = 'relative';
-            S.anchor = a; S.ui = buildUI();
-            a.insertBefore(S.ui.root, a.firstChild);
-            doRefresh(1);
-        }
-
-        function schedAttach() { if (S.sched) return; const cb = () => { S.sched = 0; attach(); }; S.sched = window.requestIdleCallback ? requestIdleCallback(cb, { timeout: 800 }) : requestAnimationFrame(cb); }
-        function startPoll() { stopPoll(); const tick = () => { if (document.hidden) { S.poll = 0; return; } doRefresh(0); S.poll = setTimeout(tick, POLL); }; S.poll = setTimeout(tick, POLL); }
-        function stopPoll() { S.poll && clearTimeout(S.poll); S.poll = 0; }
-
-        return {
-            init() {
-                injectStyle();
-                const patch = m => { const o = history[m]; history[m] = function () { const r = o.apply(this, arguments); schedAttach(); return r; }; };
-                patch('pushState'); patch('replaceState');
-                addEventListener('popstate', schedAttach, { passive: true });
-                addEventListener('hashchange', schedAttach, { passive: true });
-                let t = 0;
-                S.mo = new MutationObserver(() => { if (t) return; t = setTimeout(() => { t = 0; schedAttach(); }, 200); });
-                S.mo.observe(document.body, { childList: true, subtree: true });
-                document.addEventListener('visibilitychange', () => { if (document.hidden) stopPoll(); else { schedAttach(); doRefresh(1); startPoll(); } }, { passive: true });
-                addEventListener('focus', () => !document.hidden && doRefresh(1), { passive: true });
-
-                schedAttach();
-
-                let attempts = 0;
-                const retryInterval = setInterval(() => {
-                    attempts++;
-                    if (document.getElementById(ID) || attempts >= 10) {
-                        clearInterval(retryInterval);
-                        return;
-                    }
-                    schedAttach();
-                }, 2000);
-
-                startPoll();
-            },
-            refresh() { schedAttach(); },
+        const context = async () => {
+            const seen = `${href} ${document.body.textContent.length}`;
+            if (!force && seen === S.seen) return;
+            const c = await SITE.read();
+            if (href !== location.href) return;
+            S.seen = seen;
+            contextPie.hidden = !c;
+            S.context = c ? `context ${c.exact ? '' : 'about '}${short(c.tokens)}${c.window ? ` of ${short(c.window)}` : ' tokens'}` : '';
+            if (c) { const pct = c.window ? c.tokens / c.window * 100 : 0; draw(contextPie, pct, c.window ? `${Math.round(pct)}%` : short(c.tokens), S.context); }
         };
-    })();
-
-    // ---- settings dashboard ----
-    // Latest version from greasyfork's meta file; installing goes through tampermonkey's own page.
-    const META_URL = 'https://update.greasyfork.org/scripts/592831/lance.meta.js';
-    const latest = () => new Promise((ok, fail) => GM_xmlhttpRequest({
-        method: 'GET', url: META_URL + '?t=' + Date.now(), timeout: 15000,
-        onload: r => { const v = /@version\s+(\S+)/.exec(r.responseText); v ? ok(v[1]) : fail(new Error('no version in meta')); },
-        onerror: () => fail(new Error('greasyfork unreachable')), ontimeout: () => fail(new Error('greasyfork timed out')),
-    }));
-
-    function openDashboard() {
-        const existing = qs('#lance-dashboard');
-        if (existing) { existing.remove(); qs('#lance-overlay')?.remove(); return; }
-
-        const bg = "#1c1c20", bg3 = "#27272c", fg = "#e4e4e8", fg2 = "rgba(228,228,232,0.5)", bd = "rgba(255,255,255,0.07)", wht = "#ffffff";
-
-        const ov = document.createElement('div'); ov.id = 'lance-overlay';
-        Object.assign(ov.style, { position: 'fixed', inset: '0', background: 'rgba(0,0,0,0.6)', zIndex: '2147483645', backdropFilter: 'blur(2px)' });
-        ov.onclick = () => { ov.remove(); dlg.remove(); };
-        document.body.appendChild(ov);
-
-        const dlg = document.createElement('div'); dlg.id = 'lance-dashboard';
-        Object.assign(dlg.style, {
-            position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%,-50%)',
-            background: bg, color: fg, border: `1px solid ${bd}`, borderRadius: '14px',
-            padding: '20px 24px 24px', width: '360px', maxWidth: '94vw', maxHeight: '88vh',
-            overflowY: 'auto', zIndex: '2147483646', fontFamily: '-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif',
-            fontSize: '13px', lineHeight: '1.5', boxShadow: '0 24px 64px rgba(0,0,0,0.6),0 0 0 1px rgba(255,255,255,0.05)',
-            scrollbarWidth: 'thin', scrollbarColor: `${bg3} transparent`
-        });
-
-        const rowEl = (label, control) => {
-            const d = document.createElement('div');
-            Object.assign(d.style, { display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '9px 0', borderBottom: `1px solid ${bd}` });
-            const la = document.createElement('span'); la.textContent = label; la.style.color = fg;
-            d.appendChild(la); if (control) d.appendChild(control);
-            return d;
-        };
-
-        const toggle = (val, onChange) => {
-            const lbl = document.createElement('label');
-            Object.assign(lbl.style, { position: 'relative', display: 'inline-block', width: '34px', height: '18px', flexShrink: '0' });
-            const inp = document.createElement('input'); inp.type = 'checkbox'; inp.checked = val;
-            Object.assign(inp.style, { opacity: '0', width: '0', height: '0', position: 'absolute' });
-            const sl = document.createElement('span');
-            Object.assign(sl.style, { position: 'absolute', inset: '0', borderRadius: '18px', cursor: 'pointer', background: val ? wht : 'rgba(255,255,255,0.12)', transition: 'background 0.18s', border: '1px solid rgba(255,255,255,0.1)' });
-            const dot = document.createElement('span');
-            Object.assign(dot.style, { position: 'absolute', height: '12px', width: '12px', left: val ? '18px' : '3px', bottom: '2px', background: val ? '#111' : 'rgba(255,255,255,0.4)', borderRadius: '50%', transition: 'left 0.18s,background 0.18s' });
-            sl.appendChild(dot);
-            inp.onchange = () => {
-                const v = inp.checked;
-                sl.style.background = v ? wht : 'rgba(255,255,255,0.12)';
-                dot.style.left = v ? '18px' : '3px';
-                dot.style.background = v ? '#111' : 'rgba(255,255,255,0.4)';
-                onChange(v);
-            };
-            lbl.appendChild(inp); lbl.appendChild(sl);
-            return lbl;
-        };
-
-        const hdr = document.createElement('div');
-        Object.assign(hdr.style, { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' });
-        const siteLabel = document.createElement('span');
-        siteLabel.textContent = 'lance';
-        Object.assign(siteLabel.style, { fontSize: '17px', color: wht });
-        const closeBtn = document.createElement('button'); closeBtn.textContent = '✕';
-        Object.assign(closeBtn.style, { background: 'none', border: 'none', color: fg2, cursor: 'pointer', fontSize: '16px', padding: '0', lineHeight: '1', transition: 'color 0.1s' });
-        closeBtn.addEventListener('mouseenter', () => { closeBtn.style.color = wht; });
-        closeBtn.addEventListener('mouseleave', () => { closeBtn.style.color = fg2; });
-        closeBtn.onclick = () => { dlg.remove(); ov.remove(); };
-        const hint = document.createElement('div');
-        Object.assign(hint.style, { fontSize: '11px', color: fg2, overflowWrap: 'anywhere' });
-        const say = (t) => { hint.textContent = t; };
-        const updateBtn = document.createElement('button'); updateBtn.textContent = 'update';
-        updateBtn.title = 'check greasyfork for a new version';
-        Object.assign(updateBtn.style, { background: 'none', border: 'none', color: fg2, cursor: 'pointer', fontSize: '12px', marginLeft: 'auto', marginRight: '12px' });
-        updateBtn.onclick = async () => {
-            const mine = GM_info.script.version;
-            try {
-                const v = await latest();
-                if (!newer(v, mine)) { updateBtn.textContent = 'update'; return say(`${mine} is the latest`); }
-                say(`installing ${v} | reload the page after`);
-                GM_openInTab(GM_info.script.downloadURL || META_URL.replace('.meta.js', '.user.js'), { active: true });
-            } catch (e) { say('update check failed: ' + e.message); }
-        };
-        latest().then(v => { if (newer(v, GM_info.script.version)) updateBtn.textContent = `update ${v}`; }).catch(() => {});
-        hdr.appendChild(siteLabel); hdr.appendChild(updateBtn); hdr.appendChild(closeBtn);
-        dlg.appendChild(hdr);
-
-
-        dlg.appendChild(rowEl('enter inserts a newline, cmd or ctrl + enter sends', toggle(CFG.enterNewline, v => {
-            CFG.enterNewline = v;
-            saveCfg(CFG);
-        })));
-
-        dlg.appendChild(rowEl('inject into the first prompt', toggle(CFG.injectionEnabled, v => {
-            CFG.injectionEnabled = v;
-            saveCfg(CFG);
-        })));
-
-        const prependRow = document.createElement('div');
-        Object.assign(prependRow.style, { display: 'flex', flexDirection: 'column', gap: '4px', padding: '6px 0', borderBottom: `1px solid ${bd}` });
-        const prependLabel = document.createElement('span'); prependLabel.textContent = 'text put before the first prompt:'; prependLabel.style.color = fg;
-        const prependInput = document.createElement('textarea');
-        prependInput.value = CFG.prepend;
-        Object.assign(prependInput.style, { background: bg3, border: '1px solid rgba(255,255,255,0.1)', borderRadius: '6px', color: fg, padding: '6px 8px', fontSize: '12px', resize: 'vertical', minHeight: '40px', width: '100%', outline: 'none' });
-        prependInput.oninput = () => { CFG.prepend = prependInput.value; saveCfg(CFG); };
-        prependRow.appendChild(prependLabel); prependRow.appendChild(prependInput);
-        dlg.appendChild(prependRow);
-
-        dlg.appendChild(rowEl('show inline usage bar', toggle(CFG.usageTracker, v => {
-            CFG.usageTracker = v;
-            saveCfg(CFG);
-            UT.refresh();
-        })));
-
-        dlg.appendChild(hint);
-        document.body.appendChild(dlg);
+        await Promise.all([
+            usage().catch(e => { usagePie.hidden = true; S.usage = `usage failed: ${e.message}`; }),
+            context().catch(e => { contextPie.hidden = true; S.context = `context failed: ${e.message}`; }),
+        ]);
+        note.textContent = [S.usage, S.context].filter(Boolean).join('\n');
     }
-
-    GM_registerMenuCommand("settings", openDashboard);
-
-    setTimeout(() => {
-        buildPill();
-        UT.init();
-    }, 1000);
+    usagePie.hidden = contextPie.hidden = true;
+    refresh();
+    setInterval(() => { if (!document.hidden && (location.href !== S.href || Date.now() - S.at > 60000)) refresh(); }, 3000);
 })();
