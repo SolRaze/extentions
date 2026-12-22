@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         flush
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/flush
-// @version      1.17
+// @version      1.18
 // @description  decluttered youtube, a switch per hidden element | members only, paid and promo content hidden | seek buttons and keys, miniplayer, gestures, sponsorblock, cpu tamer, playlists tagged in mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -32,14 +32,17 @@ const SITES = {
     'youtube.com': { name: 'youtube', groups: [
         ["masthead", "logo, menu, create and bell", ["#logo", "#header > .ytd-app.style-scope", "#icon > .yt-icon-button.style-scope", "yt-button-shape > .ytSpecButtonShapeNextEnableBackdropFilterExperiment.ytSpecButtonShapeNextIconLeading.ytSpecButtonShapeNextSizeM.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextTonal.ytSpecButtonShapeNextHost", ".ytd-masthead.style-scope > yt-button-shape > .ytSpecButtonShapeNextEnableBackdropFilterExperiment.ytSpecButtonShapeNextIconOnlyDefault.ytSpecButtonShapeNextSizeM.ytSpecButtonShapeNextMono.ytSpecButtonShapeNextText.ytSpecButtonShapeNextHost"]],
         ["profile", "profile picture", ["ytd-masthead ytd-topbar-menu-button-renderer:has(#avatar-btn)"]],
-        ["sidebar", "sidebar extras and footer", ["ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(1)", "ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(4)", "ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(5)", "ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(6)", "ytd-mini-guide-entry-renderer.ytd-mini-guide-renderer.style-scope:nth-of-type(2)", "#guide-links-primary", "#guide-links-secondary", "#copyright", ".ytd-guide-entry-renderer.style-scope.guide-icon"]],
-        ["overlay", "buttons over the video", [".yt-spec-button-shape-next--enable-backdrop-filter-experiment.yt-spec-button-shape-next--icon-leading.yt-spec-button-shape-next--size-m.yt-spec-button-shape-next--overlay.yt-spec-button-shape-next--text.yt-spec-button-shape-next", ".yt-spec-button-shape-next--enable-backdrop-filter-experiment.yt-spec-button-shape-next--icon-only-default.yt-spec-button-shape-next--size-m.yt-spec-button-shape-next--overlay.yt-spec-button-shape-next--text.yt-spec-button-shape-next", ".ytSpecButtonShapeNextEnableBackdropFilterExperiment.ytSpecButtonShapeNextIconLeading.ytSpecButtonShapeNextSizeM.ytSpecButtonShapeNextOverlay.ytSpecButtonShapeNextTonal.ytSpecButtonShapeNextHost"]],
+        // Two sidebar layouts are served: six sections matched by position, or one section holding every entry,
+        // matched by link. The one-section layout has You inside section 1, so section 1 is spared there.
+        ["sidebar", "sidebar extras and footer", ["ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(1):not(:has(a[href=\"/feed/you\"]))", "ytd-guide-section-renderer:has(a[href=\"/feed/you\"]) #items > ytd-guide-entry-renderer:has(a[href=\"/\"], a[title=\"Shorts\"])", "ytd-guide-collapsible-section-entry-renderer:has(a[href=\"/gaming\"], a[href=\"/premium\"])", "ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(4)", "ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(5)", "ytd-guide-section-renderer.ytd-guide-renderer.style-scope:nth-of-type(6)", "ytd-mini-guide-entry-renderer:has(a[href^=\"/shorts\"], a[href=\"#\"])", "#guide-links-primary", "#guide-links-secondary", "#copyright", ".ytd-guide-entry-renderer.style-scope.guide-icon"]],
+        ["overlay", "buttons over the video", [".ytp-fullscreen-quick-actions", ".ytSpecButtonShapeNextEnableBackdropFilterExperiment.ytSpecButtonShapeNextIconLeading.ytSpecButtonShapeNextSizeM.ytSpecButtonShapeNextOverlay.ytSpecButtonShapeNextTonal.ytSpecButtonShapeNextHost"]],
         ["watch", "donations, shopping and carousels", [".ytd-watch-flexy.style-scope > .ytd-donation-unavailable-renderer.style-scope", "ytd-badge-supported-renderer.ytd-watch-metadata.style-scope > .ytBadgeSupportedRendererHost > .ytBadgeSupportedRendererBadgeShape.badge-shape > .ytMetadataBadgeRendererHost > .ytBadgeShapeTypography.ytBadgeShapeCommerce.ytBadgeShapeHost > .ytBadgeShapeText", ".ytVideoMetadataCarouselViewModelHost", "#teaser-carousel"]],
-        ["ask", "ask (ai chat) button", [".you-chat-entrypoint-button.ytd-menu-renderer.style-scope.ytSpecButtonViewModelHost"]],
+        ["ask", "ask (ai chat) button", [".you-chat-entrypoint-button", "yt-video-description-youchat-section-view-model"]],
         // youtube draws BADGE_MEMBERS_ONLY and BADGE_COMMERCE as ytBadgeShapeCommerce, so paid videos go with members ones.
         // The Join and Membership rules match english text and count 0 in other languages.
         ["members", "members only and paid content, join buttons", [
             ":is(ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer, ytd-compact-video-renderer, ytd-playlist-video-renderer, ytd-playlist-panel-video-renderer, ytd-backstage-post-thread-renderer, ytd-post-renderer, yt-lockup-view-model):has(.ytBadgeShapeCommerce, .ytBadgeShapeMembership, .badge-style-type-members-only)",
+            "ytd-shelf-renderer:has(a[href*=\"list=UUMO\"])", // UUMO: a channel's members-only playlist
             "#sponsor-button",
             ".ytFlexibleActionsViewModelAction:has(button[aria-label^=\"Join\"])",
             "yt-tab-shape[tab-title=\"Membership\"]",
@@ -298,6 +301,12 @@ function blockAv1(win) {
 
 // Player features
 const QS = (s) => document.querySelector(s);
+// A channel page's trailer player (#c4-player) stays in the DOM, hidden and first, after opening a video.
+// Take the watch player's video when it shows, else whichever video does (shorts, trailer).
+const mainVideo = () => {
+    const shown = (v) => v.getClientRects().length;
+    return [...document.querySelectorAll('#movie_player video')].find(shown) || [...document.querySelectorAll('video')].find(shown) || null;
+};
 const BTN_CLASS = 'ytp-button custom-yt-btn';
 
 // DOM builder. YouTube enforces Trusted Types, so no innerHTML anywhere.
@@ -332,25 +341,25 @@ function createBtn({ cls, title, svg, onClick, priority }) {
 }
 
 function insertBtn(btn, refSelector, position = 'before') {
-    const ref = QS(refSelector);
+    const ref = QS('#movie_player ' + refSelector);
     if (ref && ref.parentNode) {
         position === 'before' ? ref.parentNode.insertBefore(btn, ref) : ref.parentNode.insertBefore(btn, ref.nextSibling);
     } else {
-        const rc = QS('.ytp-right-controls');
+        const rc = QS('#movie_player .ytp-right-controls');
         if (rc) rc.insertBefore(btn, rc.firstChild);
     }
 }
 
 function ensureMini() {
     // Skip if YouTube already renders its own miniplayer button
-    if (QS('.custom-yt-mini-button') || QS('.ytp-miniplayer-button')) return;
+    if (QS('.custom-yt-mini-button') || QS('#movie_player .ytp-miniplayer-button')) return;
     const btn = createBtn({ cls: 'custom-yt-mini-button', title: 'Miniplayer (i)', svg: ICONS.mini(), onClick: () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'i', keyCode: 73, bubbles: true })), priority: '7' });
     insertBtn(btn, '.ytp-settings-button', 'after');
 }
 
 const seekStep = () => Math.min(60, Math.max(1, parseInt(cfg('seek-step'), 10) || 10));
 function seekBy(delta) {
-    const v = QS('video');
+    const v = mainVideo();
     if (!v) return;
     v.currentTime = clampSeek(v.currentTime, delta, v.duration);
     showOverlay(`${delta > 0 ? '+' : ''}${delta}s`);
@@ -361,7 +370,7 @@ function removeSeek() {
 }
 function handleSeekKey(e) {
     if (!cfg('seek')) return; // rides the seek buttons toggle
-    const v = QS('video');
+    const v = mainVideo();
     const delta = seekKeyDelta(e, seekStep(), !v || v.paused);
     if (!delta) return;
     e.preventDefault();
@@ -962,7 +971,7 @@ function main() {
     for (const t of ['timeupdate', 'seeked']) document.addEventListener(t, drawFrames, true);
     window.addEventListener('yt-navigate-finish', () => {
         loadSegments();
-        const v = QS('video');
+        const v = mainVideo();
         if (v) v.style.filter = ''; // brightness lives on the element and would leak into the next video
         applyFeatures();
     });
