@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         bridge
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/bridge
-// @version      1.6
+// @version      1.7
 // @description  open in orca, tidy makerworld and thingiverse, dark thingiverse, monotone model sites
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -199,14 +199,19 @@ if (typeof document !== 'undefined') {
     };
 
     // Marked with the href tested, near misses too, so each is tested once and again when a page reuses the link.
+    // Chips are kept by link, not by position: mark puts its own chips between a link and this one.
+    const chips = new WeakMap();
     const syncLinks = () => {
         for (const link of document.querySelectorAll(`${LINK_SELECTOR}, a[data-bridge-sniffed]`)) {
             if (link.dataset.bridgeSniffed === link.href) continue;
             link.dataset.bridgeSniffed = link.href;
-            const old = link.nextElementSibling;
-            if (old?.classList.contains(LINK_CLASS)) old.remove();
+            chips.get(link)?.remove();
+            chips.delete(link);
             const url = modelUrl(link.href);
-            if (url) link.after(chipFor(url));
+            if (!url) continue;
+            const chip = chipFor(url);
+            chips.set(link, chip);
+            link.after(chip);
         }
     };
 

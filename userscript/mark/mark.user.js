@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.21
+// @version      2.22
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -603,8 +603,9 @@ function edit(anchor, entry) {
 // Tags page: full-tab overlay. Tag cloud on top; clicking tags filters the entries below (all
 // picked tags must match). With exactly one tag picked, the tag bar renames, recolours, sets its
 // effect or deletes it. Rows pick with checkboxes (shift extends) for the bulk bar.
-let lib = null;
-function closeLib() { lib?.remove(); lib = null; closePop(); document.documentElement.style.overflow = ''; pill?.open(false); }
+// pageOverflow: hoard's open library locks page scroll too, so closing puts back what was there.
+let lib = null, pageOverflow = '';
+function closeLib() { lib?.remove(); lib = null; closePop(); document.documentElement.style.overflow = pageOverflow; pill?.open(false); }
 function openLib() {
     if (lib) return closeLib();
     const picked = new Set(), checked = new Set();
@@ -712,6 +713,7 @@ function openLib() {
         h('div', { className: 'top' }, h('b', {}, 'mark'), search, updateBtn, h('button', { className: 'ib', title: 'close (esc)', onclick: closeLib }, '✕')),
         h('div', {}, cloud, tagbar), list, foot);
     root.append(lib);
+    pageOverflow = document.documentElement.style.overflow;
     document.documentElement.style.overflow = 'hidden';
     pill?.open(true);
     draw();
