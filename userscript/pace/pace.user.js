@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         pace
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/pace
-// @version      1.34
+// @version      1.35
 // @description  one pace player: every arc and episode in one list on onepace.net, automatic intro and outro skip, autonext, watched marks
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -344,10 +344,10 @@ function onepace(arcs) {
         header .gear { flex: none; margin-right: 8px; }
         header .next { min-width: 0; overflow: hidden; text-overflow: ellipsis; text-align: left; }
         header .next[hidden] { display: none; }
-        .total { flex: none; margin-left: auto; color: #6b7480; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .total { flex: none; margin-left: auto; color: #8a939e; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .stage.idle .skipi:not(:focus-visible) { opacity: 0; }
         .arc { position: sticky; top: 0; z-index: 1; width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 9px 12px; background: #12161b; border: 0; border-bottom: 1px solid #1d2229; border-radius: 0; text-align: left; white-space: normal; font-weight: 600; user-select: none; }
-        .arc small { color: #6b7480; font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
+        .arc small { color: #8a939e; font-weight: 400; font-size: 12px; font-variant-numeric: tabular-nums; }
         .arc:hover { background: #171c22; border-color: #1d2229; }
         .arc.open { color: #fff; }
         .arc.cur { color: #fff; background: #1b2128; box-shadow: inset 3px 0 #fff; }
@@ -356,14 +356,14 @@ function onepace(arcs) {
         .ep .mk { flex: none; padding: 6px 12px 6px 10px; background: inherit; border: 0; border-radius: 0; color: #8a939e; opacity: 0; }
         .ep:not(.seen) .mk { position: absolute; right: 0; top: 0; }
         .ep:hover .mk, .ep .mk:focus-visible, .ep.seen .mk { opacity: 1; }
-        .ep.seen .mk { color: #4caf50; }
+        .ep.seen .mk { color: #d8dde3; }
         .ep.seen .go { padding-right: 0; }
         @media (hover: none) { .ep .mk { opacity: 1; } }
         .ep:hover { background: #151a20; }
-        .ep.cur { background: #1b2733; color: #fff; }
-        .ep .n { color: #6b7480; min-width: 22px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        .ep.cur { background: #242b33; color: #fff; }
+        .ep .n { color: #8a939e; min-width: 22px; white-space: nowrap; font-variant-numeric: tabular-nums; }
         .ep .t { flex: 1; min-width: 0; }
-        .ep.seen .t { color: #6b7480; }
+        .ep.seen .t { color: #8a939e; }
         .eps[hidden] { display: none; }
         main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
         .stage { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #000; }
@@ -403,7 +403,7 @@ function onepace(arcs) {
         button, select, .dl { font: inherit; color: inherit; background: #1a1f26; border: 1px solid #2a313a; border-radius: 6px; padding: 4px 8px; cursor: pointer; white-space: nowrap; }
         button:hover, select:hover, .dl:hover { border-color: #3d4752; }
         label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
-        .note { color: #6b7480; }
+        .note { color: #8a939e; }
         .settings { position: absolute; right: 12px; top: 48px; z-index: 1; display: grid; gap: 8px; padding: 12px; background: #12161b; border: 1px solid #2a313a; border-radius: 8px; box-shadow: 0 8px 24px #0008; }
         .settings[hidden] { display: none; }
         .settings .row { display: flex; gap: 8px; }
