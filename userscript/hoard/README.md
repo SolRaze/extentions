@@ -17,6 +17,7 @@ update button checks greasyfork | panel open checks once, label shows the new ve
 in-tab library covers the rest of instagram | filter collection or #tag | type | user, caption or tag | sort saved | newest | oldest | user
 
 select
+tab reaches every tile | enter opens | shift+enter selects | closing a post returns to its tile
 shift, cmd or ctrl click selects | once anything is selected a plain click toggles | select = every post shown, again clears
 selection bar | collection picker | add | remove | move | tag | save to disk | clear
 move shows while filtered to a collection | adds to the picked one, removes from the filtered one

@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         hoard
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/hoard
-// @version      1.37
+// @version      1.38
 // @description  instagram saved collections as a reference library: grid, tags, batch collection edits, save to disk on demand | collections and tags shared with mark
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -610,8 +610,8 @@ function main() {
         #hoard .status:empty { display: none; }
         #hoard .body { flex: 1; overflow: auto; padding: 10px; }
         #hoard .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
-        #hoard .tile { position: relative; aspect-ratio: 1; background: #151517; cursor: pointer; overflow: hidden; border-radius: 4px; }
-        #hoard .tile img { width: 100%; height: 100%; object-fit: cover; }
+        #hoard .tile { position: relative; aspect-ratio: 1; min-width: 0; padding: 0; border: 0; background: #151517; cursor: pointer; overflow: hidden; border-radius: 4px; text-align: left; }
+        #hoard .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
         #hoard .tile span { position: absolute; left: 4px; bottom: 4px; background: #000a; padding: 1px 5px; border-radius: 4px; font-size: 12px; box-sizing: border-box; max-width: calc(100% - 8px); overflow-wrap: anywhere; }
         #hoard .tile.done::after { content: '✓'; position: absolute; top: 4px; right: 4px; padding: 1px 5px; border-radius: 4px; background: #000a; font-size: 12px; }
         #hoard .tile.sel::before { content: ''; position: absolute; inset: 0; z-index: 1; border: 3px solid #fff; border-radius: 4px; }
@@ -621,7 +621,12 @@ function main() {
         #hoard-view { position: fixed; inset: 0; z-index: 2147483001; background: #000d; display: flex; overflow: auto; padding: 20px; gap: 16px; }
         #hoard-view .media { flex: 1; display: flex; flex-direction: column; gap: 8px; align-items: center; }
         #hoard-view .media img, #hoard-view .media video { max-width: 100%; max-height: 85vh; }
-        #hoard-view .side { width: 320px; color: #ddd; white-space: pre-wrap; font: 13px/1.4 system-ui; }
+        #hoard-view .side { width: 320px; color: #ddd; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.4 system-ui; }
+        @media (max-width: 700px) {
+            #hoard-view { flex-direction: column; padding: 56px 12px 20px; }
+            #hoard-view .media { flex: none; }
+            #hoard-view .side { width: auto; }
+        }
         #hoard-view a { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
         #hoard-view .x { position: fixed; top: 12px; right: 16px; z-index: 1; background: #1a1a1d; color: #ddd; border: 1px solid #333;
                          border-radius: 50%; width: 32px; height: 32px; font: 16px system-ui; cursor: pointer; }
@@ -861,20 +866,28 @@ function main() {
         renderQueue();
         if (!lib) { body.replaceChildren('no library yet — hit refresh'); return; }
         const synced = archive().posts;
-        const list = shown();
+        const list = shown(), at = document.activeElement?.dataset.code;
         status(`${list.length} shown · ${lib.items.length} saved · ${Object.keys(synced).length} on disk · ${new Date(lib.at).toLocaleString()} · shift-click selects`);
         renderSel();
         body.replaceChildren(h('div', { className: 'grid' }, ...list.map(it =>
-            h('div', { className: 'tile' + (synced[it.code] ? ' done' : '') + (sel.has(it.code) ? ' sel' : ''), onclick: e => pick(e, it, e.currentTarget) },
-                h('img', { src: it.thumb, loading: 'lazy', referrerPolicy: 'no-referrer' }),
+            tileFor(it, synced[it.code],
+                h('img', { src: it.thumb, alt: '', loading: 'lazy', referrerPolicy: 'no-referrer' }),
                 h('span', { textContent: `@${it.user}${it.type === 'photo' ? '' : ' · ' + it.type}${tags[it.code]?.length ? ' · #' + tags[it.code].join(' #') : ''}` })))));
+        if (at) focusTile(at);
     }
+    function tileFor(it, done, ...kids) {
+        const el = h('button', { type: 'button', className: 'tile' + (done ? ' done' : '') + (sel.has(it.code) ? ' sel' : ''), ariaPressed: String(sel.has(it.code)), onclick: e => pick(e, it, e.currentTarget) }, ...kids);
+        el.dataset.code = it.code;
+        return el;
+    }
+    const focusTile = code => body.querySelector(`.tile[data-code="${CSS.escape(code)}"]`)?.focus({ preventScroll: true });
 
     // a modifier click, or any click once something is selected, toggles; else it opens the post
     function pick(e, it, tile) {
         if (!(e.shiftKey || e.metaKey || e.ctrlKey || sel.size)) return show(it);
         sel.has(it.code) ? sel.delete(it.code) : sel.add(it.code);
         tile?.classList.toggle('sel', sel.has(it.code));
+        if (tile) tile.ariaPressed = String(sel.has(it.code));
         renderSel();
     }
     function renderSel() {
@@ -897,11 +910,23 @@ function main() {
                 `\n${it.cols.map(colName).join(', ') || 'no collection'}`,
                 tags[it.code]?.length ? `\n#${tags[it.code].join(' #')}` : null,
                 `\n\n${it.caption}`));
-        viewer.prepend(h('button', { className: 'x', textContent: '✕', onclick: () => { viewer.hidden = true; } }));
+        const x = h('button', { className: 'x', textContent: '✕', title: 'close (esc)', onclick: closeView });
+        viewer.prepend(x);
+        viewer.dataset.code = it.code;
         viewer.hidden = false;
+        // Tab stays in the post while it covers the grid
+        root.inert = true;
+        x.focus();
+    }
+    function closeView() {
+        if (viewer.hidden) return;
+        viewer.hidden = true;
+        root.inert = false;
+        viewer.querySelectorAll('video').forEach(v => v.pause());
+        focusTile(viewer.dataset.code);
     }
     // .media fills the backdrop, so a click on its empty space closes too
-    viewer.addEventListener('click', e => { if (e.target === viewer || e.target.className === 'media') viewer.hidden = true; });
+    viewer.addEventListener('click', e => { if (e.target === viewer || e.target.className === 'media') closeView(); });
 
     // A Blob, not a data: URL: Chromium drops URLs over 2 MB, which the inlined index.html passes.
     const save = (text, type, name) => gmDownload(new Blob([text], { type }), name);
@@ -1212,9 +1237,9 @@ function main() {
         render();
     }
     function close() {
+        closeView();
         root.hidden = true;
         pill.open(false);
-        viewer.hidden = true;
         document.documentElement.style.overflow = '';
     }
     // capture phase: Instagram's own handlers stop Escape before it bubbles to document
@@ -1222,7 +1247,7 @@ function main() {
         // mark's tags page and tag editor open over the library and close first
         if (e.key !== 'Escape' || root.hidden || e.target.id === 'mark-ui' || document.querySelector('#mark-pill[data-open]')) return;
         e.stopPropagation();
-        if (!viewer.hidden) viewer.hidden = true;
+        if (!viewer.hidden) closeView();
         else if (sel.size) { sel.clear(); render(); }
         else close();
     }, true);
