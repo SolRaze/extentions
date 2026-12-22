@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         mark
 // @namespace    https://github.com/SolRaze/extentions/tree/main/userscript/mark
-// @version      2.19
+// @version      2.20
 // @description  tag users, posts, videos and links across sites | colours, notes, per-tag hide, dim or star | tags page | shared tags for flush and hoard
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -449,16 +449,16 @@ const UI_CSS = `
 :host { all: initial; color-scheme: dark; }
 * { box-sizing: border-box; font: 13px/1.4 system-ui, sans-serif; color: inherit; }
 button { border: 0; background: none; cursor: pointer; padding: 0; }
-input, textarea, select { border: 0; outline: 0; background: #ffffff0f; border-radius: 8px; padding: 6px 9px; }
+input, textarea, select { border: 1px solid #333; outline: 0; background: #1a1a1d; border-radius: 6px; padding: 5px 9px; }
 input:focus, textarea:focus { outline: 1px solid #fff; }
 button:focus-visible, a:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .btn { position: fixed; z-index: 2147483647; width: 22px; height: 22px; border-radius: 50%;
     background: #222c; color: #fff; display: none; place-items: center; font-size: 12px; box-shadow: 0 1px 4px #0005; }
 .btn.on { display: grid; }
 .btn:hover { background: #fff; color: #111; }
-.pop, .lib { color: #e8e8ea; background: #1c1c20; }
+.pop, .lib { color: #ddd; background: #0b0b0c; }
 .pop { position: fixed; z-index: 2147483647; width: 380px; padding: 12px; display: grid; gap: 9px;
-    border: 1px solid #ffffff1a; border-radius: 12px; box-shadow: 0 12px 40px #0008; }
+    border: 1px solid #333; border-radius: 8px; box-shadow: 0 12px 40px #0009; }
 .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .type { display: inline-block; min-width: 16px; opacity: .75; margin-right: 6px; text-align: center; }
 .mark-chip { font: 600 12px/20px system-ui, sans-serif; padding: 0 6px; border-radius: 3px; white-space: nowrap; cursor: pointer;
@@ -475,13 +475,15 @@ textarea { resize: vertical; min-height: 32px; width: 100%; }
 .hint { font-size: 12px; opacity: .7; }
 .lib { position: fixed; inset: 0; z-index: 2147483646; display: grid; grid-template-rows: auto auto 1fr auto; }
 .lib > * { padding: 12px max(16px, calc(50vw - 520px)); }
-.top { display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #ffffff14; }
+.top { display: flex; gap: 10px; align-items: center; border-bottom: 1px solid #222; }
 .top .search { flex: 1; font-size: 15px; padding: 9px 12px; }
-.ib { opacity: .8; min-height: 32px; padding: 5px 10px; border-radius: 7px; white-space: nowrap; }
-.ib:hover { opacity: 1; background: #ffffff14; }
-.ib.on { opacity: 1; background: #fff; color: #111; }
-.lib .cloud { max-height: 30vh; border-bottom: 1px solid #ffffff14; }
-.tagbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: #ffffff08; }
+.ib { min-height: 32px; padding: 4px 10px; border: 1px solid #333; border-radius: 6px; background: #1a1a1d; white-space: nowrap; }
+.ib:hover { background: #26262a; }
+.ib.on { background: #fff; color: #111; }
+.acts .ib { border-color: transparent; background: none; }
+.acts .ib:hover { background: #26262a; }
+.lib .cloud { max-height: 30vh; border-bottom: 1px solid #222; }
+.tagbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-height: 40px; }
 .tagbar input[type=range] { width: 140px; padding: 0; accent-color: hsl(var(--h) 80% 60%); }
 .list { overflow: auto; padding-top: 4px; }
 .item { display: grid; grid-template-columns: 22px 18px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; min-height: 40px; padding: 4px 6px; border-radius: 7px; }
@@ -494,7 +496,7 @@ textarea { resize: vertical; min-height: 32px; width: 100%; }
 .item .acts { display: flex; opacity: 0; }
 .item:hover .acts, .item:focus-within .acts { opacity: 1; }
 @media (hover: none) { .item input, .item .acts { opacity: 1; } }
-.foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid #ffffff14; }
+.foot { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-top: 1px solid #222; }
 .foot .grow { flex: 1; }
 .bulk { background: #ffffff14; }
 `;
@@ -506,9 +508,10 @@ function showBtn(a) {
     clearTimeout(hideTimer);
     hovered = a;
     const r = a.getClientRects()[0] || a.getBoundingClientRect();
+    const next = a.nextElementSibling, past = next?.classList.contains('bridge-orca-link') ? next.getBoundingClientRect().right : r.right; // bridge's chip sits right after the link
     // tall links are image cards: sit inside their top right corner instead of past the edge
     const inside = r.height > 60;
-    btn.style.left = Math.min(innerWidth - 26, inside ? r.right - 28 : r.right + 4) + 'px';
+    btn.style.left = Math.min(innerWidth - 26, inside ? r.right - 28 : past + 4) + 'px';
     btn.style.top = Math.max(2, inside ? r.top + 6 : r.top + r.height / 2 - 11) + 'px';
     btn.classList.add('on');
 }
@@ -741,8 +744,8 @@ button { position: fixed; right: 0; top: calc(50% - 28px + var(--slot) * 64px); 
     font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
     opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
 button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
-button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
-button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #fff; }
 button:active { transform: scale(.97); }
 @media (prefers-reduced-motion: reduce) { button { transition: none; } }
 `;
@@ -758,7 +761,7 @@ function sidePill(id, label, slot, title, onclick) {
     btn.style.setProperty('--slot', slot);
     root.append(style, btn);
     document.documentElement.append(host);
-    return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+    return { host, root, btn, open: (on) => { btn.setAttribute('aria-expanded', String(!!on)); host.toggleAttribute('data-open', !!on); } };
 }
 
 // Outline tag glyph, built node by node: innerHTML is a Trusted Types sink on sites that enforce it.

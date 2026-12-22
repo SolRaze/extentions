@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         lance
 // @namespace    https://github.com/SolRaze/extentions/blob/main/userscript/lance
-// @version      2.0
+// @version      2.1
 // @description  chat export, usage and context pies, enter-as-newline on claude, deepseek, venice and brave ask
 // @author       SolRaze
 // @homepageURL  https://github.com/SolRaze/extentions
@@ -258,8 +258,8 @@ else (function () {
         font: 500 11px/1 system-ui, sans-serif; letter-spacing: .04em; cursor: pointer;
         opacity: .7; transform: translateX(6px); transition: transform .15s cubic-bezier(.23, 1, .32, 1), opacity .15s; }
     button:hover, button:focus-visible, button[aria-expanded="true"] { opacity: 1; transform: none; }
-    button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: 2px; }
-    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #4b6bfb; }
+    button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+    button[aria-expanded="true"] { color: #fff; box-shadow: inset 2px 0 #fff; }
     button:active { transform: scale(.97); }
     @media (prefers-reduced-motion: reduce) { button { transition: none; } }
     `;
@@ -275,17 +275,17 @@ else (function () {
         btn.style.setProperty('--slot', slot);
         root.append(style, btn);
         document.documentElement.append(host);
-        return { host, root, btn, open: (on) => btn.setAttribute('aria-expanded', String(!!on)) };
+        return { host, root, btn, open: (on) => { btn.setAttribute('aria-expanded', String(!!on)); host.toggleAttribute('data-open', !!on); } };
     }
 
     // The pill opens a small menu beside it, kept in the pill's shadow root. The pies float under the pill.
     const MENU_CSS = `
     .menu { position: fixed; right: 44px; top: calc(50% - 28px); z-index: 2147483646; display: flex; flex-direction: column; gap: 1px;
-        min-width: 200px; padding: 4px; background: #1c1c20; border: 1px solid #ffffff12; border-radius: 12px; box-shadow: 0 12px 40px #0009; }
+        min-width: 200px; padding: 4px; background: #0b0b0c; border: 1px solid #333; border-radius: 8px; box-shadow: 0 12px 40px #0009; }
     .menu[hidden], .pies[hidden], .pie[hidden] { display: none; }
-    .menu button { all: unset; position: static; padding: 9px 12px; border-radius: 8px; cursor: pointer; color: #e4e4e8bf; font: 500 12px system-ui, sans-serif; white-space: nowrap; }
-    .menu button:hover, .menu button:focus-visible { background: #ffffff12; color: #fff; }
-    .menu button:focus-visible { outline: 2px solid #4b6bfb; outline-offset: -2px; }
+    .menu button { all: unset; position: static; padding: 9px 12px; border-radius: 6px; cursor: pointer; color: #ddd; font: 13px/1.4 system-ui, sans-serif; white-space: nowrap; }
+    .menu button:hover, .menu button:focus-visible { background: #26262a; color: #fff; }
+    .menu button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
     .note { padding: 8px 12px; color: #a1a1aa; font: 12px/1.6 system-ui, sans-serif; white-space: pre-line; }
     .note:empty { display: none; }
     .pies { position: fixed; right: 4px; top: calc(50% + 100px); z-index: 2147482999; display: grid; gap: 6px; cursor: pointer; }
@@ -326,7 +326,7 @@ else (function () {
     function draw(pie, pct, text, title) {
         pie.hidden = false;
         pie.style.setProperty('--p', Math.min(100, Math.max(0, pct)));
-        pie.style.setProperty('--c', pct >= 90 ? '#f87171' : pct >= 70 ? '#fbbf24' : '#60a5fa');
+        pie.style.setProperty('--c', pct >= 90 ? '#f87171' : pct >= 70 ? '#fbbf24' : '#ddd');
         pie.textContent = text;
         pie.title = title;
         pie.setAttribute('role', 'img');
